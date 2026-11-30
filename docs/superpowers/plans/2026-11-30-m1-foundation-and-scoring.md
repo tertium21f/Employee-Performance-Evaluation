@@ -38,6 +38,7 @@
 ### Task 1: Project scaffold & quality gates
 
 **Files:**
+
 - Create: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `next.config.ts`, `eslint.config.mjs`, `.prettierrc`, `.gitignore`, `.nvmrc` (`22`), `vitest.config.ts`, `postcss.config.mjs`, `components.json`
 - Create: `src/app/layout.tsx`, `src/app/page.tsx` (redirect `/dashboard` placeholder text "ระบบประเมินผลการปฏิบัติงาน"), `src/app/globals.css`
 - Create: `src/lib/utils.ts` (shadcn `cn`)
@@ -45,6 +46,7 @@
 - Test: `tests/unit/smoke.test.ts`
 
 **Interfaces:**
+
 - Produces: scripts `dev`, `build`, `start`, `typecheck` (`tsc --noEmit`), `lint` (`eslint .`), `format`, `test` (`vitest run --project unit`), `test:integration` (`vitest run --project integration`), `db:migrate`, `db:seed:base`, `db:seed:demo`, `db:reset:test`
 - Vitest projects: `unit` → `tests/unit/**/*.test.ts` (environment node); `integration` → `tests/integration/**/*.test.ts` (`fileParallelism: false`)
 - Path alias `@/*` → `src/*` (ทั้ง tsconfig และ vitest)
@@ -61,44 +63,98 @@
 ### Task 2: Scoring types & decimal helpers
 
 **Files:**
+
 - Create: `src/modules/scoring/types.ts`, `src/modules/scoring/decimal.ts`, `src/modules/scoring/index.ts`
 - Test: `tests/unit/scoring/decimal.test.ts`
 
 **Interfaces:**
+
 - Produces (`types.ts`):
+
 ```ts
 export type QuestionType = 'RATING' | 'NUMERIC' | 'YES_NO' | 'SINGLE_CHOICE' | 'TEXT';
 export type UnansweredPolicy = 'EXCLUDE' | 'ZERO';
-export interface ScoringOption { id: string; score: string }
+export interface ScoringOption {
+  id: string;
+  score: string;
+}
 export interface ScoringQuestion {
-  id: string; type: QuestionType; weight: string;
-  isRequired: boolean; unansweredPolicy: UnansweredPolicy;
-  allowNa: boolean; requireNaReason: boolean; requireComment: boolean;
-  options?: ScoringOption[];                      // RATING, SINGLE_CHOICE
-  numeric?: { min: string; max: string };         // NUMERIC
-  yesNo?: { yesScore: string; noScore: string };  // YES_NO
+  id: string;
+  type: QuestionType;
+  weight: string;
+  isRequired: boolean;
+  unansweredPolicy: UnansweredPolicy;
+  allowNa: boolean;
+  requireNaReason: boolean;
+  requireComment: boolean;
+  options?: ScoringOption[]; // RATING, SINGLE_CHOICE
+  numeric?: { min: string; max: string }; // NUMERIC
+  yesNo?: { yesScore: string; noScore: string }; // YES_NO
 }
-export interface ScoringSection { id: string; weight: string; questions: ScoringQuestion[] }
-export interface ScoringTemplate { sections: ScoringSection[] }
+export interface ScoringSection {
+  id: string;
+  weight: string;
+  questions: ScoringQuestion[];
+}
+export interface ScoringTemplate {
+  sections: ScoringSection[];
+}
 export interface Answer {
-  questionId: string; isNa?: boolean; naReason?: string; comment?: string;
-  optionId?: string; numericValue?: string; booleanValue?: boolean; textValue?: string;
+  questionId: string;
+  isNa?: boolean;
+  naReason?: string;
+  comment?: string;
+  optionId?: string;
+  numericValue?: string;
+  booleanValue?: boolean;
+  textValue?: string;
 }
-export type QuestionStatus = 'COUNTED' | 'NA' | 'UNANSWERED_EXCLUDED' | 'UNANSWERED_ZERO' | 'NOT_SCORED' | 'INVALID';
+export type QuestionStatus =
+  'COUNTED' | 'NA' | 'UNANSWERED_EXCLUDED' | 'UNANSWERED_ZERO' | 'NOT_SCORED' | 'INVALID';
 export interface QuestionResult {
-  questionId: string; status: QuestionStatus;
-  actual: string | null; max: string | null; normalized: string | null;
-  weight: string; effectiveWeight: string; weightedScore: string;
+  questionId: string;
+  status: QuestionStatus;
+  actual: string | null;
+  max: string | null;
+  normalized: string | null;
+  weight: string;
+  effectiveWeight: string;
+  weightedScore: string;
 }
 export interface SectionResult {
-  sectionId: string; weight: string; effectiveWeight: string; scored: boolean;
-  rawScore: string | null; weightedScore: string; questions: QuestionResult[];
+  sectionId: string;
+  weight: string;
+  effectiveWeight: string;
+  scored: boolean;
+  rawScore: string | null;
+  weightedScore: string;
+  questions: QuestionResult[];
 }
-export interface ScoreResult { finalRaw: string | null; final: string | null; precision: number; sections: SectionResult[] }
-export type ScoringIssueCode = 'SECTION_ALL_NA' | 'REQUIRED_UNANSWERED' | 'NA_NOT_ALLOWED' | 'NA_REASON_REQUIRED' | 'COMMENT_REQUIRED' | 'INVALID_ANSWER' | 'UNKNOWN_QUESTION';
-export interface ScoringIssue { code: ScoringIssueCode; sectionId?: string; questionId?: string }
-export interface ScoreOutcome { result: ScoreResult; issues: ScoringIssue[] }
+export interface ScoreResult {
+  finalRaw: string | null;
+  final: string | null;
+  precision: number;
+  sections: SectionResult[];
+}
+export type ScoringIssueCode =
+  | 'SECTION_ALL_NA'
+  | 'REQUIRED_UNANSWERED'
+  | 'NA_NOT_ALLOWED'
+  | 'NA_REASON_REQUIRED'
+  | 'COMMENT_REQUIRED'
+  | 'INVALID_ANSWER'
+  | 'UNKNOWN_QUESTION';
+export interface ScoringIssue {
+  code: ScoringIssueCode;
+  sectionId?: string;
+  questionId?: string;
+}
+export interface ScoreOutcome {
+  result: ScoreResult;
+  issues: ScoringIssue[];
+}
 ```
+
 - Produces (`decimal.ts`): `D(v: string): Decimal` (ใช้ `Decimal.clone({ precision: 40, rounding: ROUND_HALF_UP })`), `toFixedHalfUp(d: Decimal, dp: number): string`, `parseDecimalStrict(v: string): Decimal | null` (รับเฉพาะ `/^-?\d+(\.\d+)?$/`)
 
 - [ ] **Step 1:** เขียน test: `toFixedHalfUp(D('94.995'),2) === '95.00'`, `toFixedHalfUp(D('2.345'),2) === '2.35'`, `toFixedHalfUp(D('0'),2) === '0.00'`; `parseDecimalStrict` คืน `null` สำหรับ `'abc'`, `''`, `'1e3'`, `' 5'`, `'5.'` และคืนค่าสำหรับ `'5'`, `'-1.5'`
@@ -112,10 +168,12 @@ export interface ScoreOutcome { result: ScoreResult; issues: ScoringIssue[] }
 ### Task 3: `calculateScore` — question, section, final, N/A
 
 **Files:**
+
 - Create: `src/modules/scoring/question-score.ts`, `src/modules/scoring/calculate.ts`
 - Test: `tests/unit/scoring/question-score.test.ts`, `tests/unit/scoring/calculate.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 2 types/helpers
 - Produces:
   - `maxScoreOf(q: ScoringQuestion): Decimal | null` — null สำหรับ TEXT; RATING/SINGLE_CHOICE = max(option.score); YES_NO = max(yes,no); NUMERIC = numeric.max
@@ -123,6 +181,7 @@ export interface ScoreOutcome { result: ScoreResult; issues: ScoringIssue[] }
   - `calculateScore(t: ScoringTemplate, answers: Answer[], opts: { precision: number }): ScoreOutcome`
 
 **กฎ (จาก Spec §8.2):**
+
 - คำตอบที่ "ไม่ได้ตอบ" = ไม่มี Answer หรือไม่มีค่าใดเลยและไม่ได้เป็น N/A; สำหรับ TEXT ใช้ `textValue.trim()===''`
 - ลำดับต่อข้อ: TEXT → `NOT_SCORED` (เช็ค required/comment ได้) · `isNa` → ถ้า `!allowNa` issue `NA_NOT_ALLOWED` + status `INVALID`; ถ้า `requireNaReason` และ reason ว่าง → issue `NA_REASON_REQUIRED`; status `NA` · ไม่ได้ตอบ → required: issue `REQUIRED_UNANSWERED`, status `UNANSWERED_EXCLUDED`; optional: `UNANSWERED_EXCLUDED` หรือ `UNANSWERED_ZERO` (actual=0) ตาม policy · ค่าไม่ถูกต้อง → issue `INVALID_ANSWER`, status `INVALID` (ไม่นับ) · `requireComment` และไม่ได้ตอบ comment ในข้อที่ตอบแล้ว → `COMMENT_REQUIRED`
 - นับในตัวหาร: `COUNTED`, `UNANSWERED_ZERO`; `normalized = actual/max×100`
@@ -161,20 +220,37 @@ export interface ScoreOutcome { result: ScoreResult; issues: ScoringIssue[] }
 ### Task 4: Template weight & configuration validation
 
 **Files:**
+
 - Create: `src/modules/scoring/validate-template.ts`
 - Test: `tests/unit/scoring/validate-template.test.ts`
 
 **Interfaces:**
+
 - Produces: `validateTemplate(t: ScoringTemplate): TemplateIssue[]`
+
 ```ts
 export type TemplateIssueCode =
-  | 'NO_SECTIONS' | 'NO_SCORED_SECTION' | 'EMPTY_SECTION'
-  | 'SECTION_WEIGHT_SUM' | 'QUESTION_WEIGHT_SUM' | 'WEIGHT_OUT_OF_RANGE'
-  | 'TEXT_SECTION_HAS_WEIGHT' | 'TEXT_QUESTION_HAS_WEIGHT'
-  | 'MAX_SCORE_NOT_POSITIVE' | 'OPTIONS_REQUIRED' | 'DUPLICATE_OPTION_ID'
-  | 'NUMERIC_RANGE_INVALID' | 'NEGATIVE_SCORE';
-export interface TemplateIssue { code: TemplateIssueCode; sectionId?: string; questionId?: string; actual?: string }
+  | 'NO_SECTIONS'
+  | 'NO_SCORED_SECTION'
+  | 'EMPTY_SECTION'
+  | 'SECTION_WEIGHT_SUM'
+  | 'QUESTION_WEIGHT_SUM'
+  | 'WEIGHT_OUT_OF_RANGE'
+  | 'TEXT_SECTION_HAS_WEIGHT'
+  | 'TEXT_QUESTION_HAS_WEIGHT'
+  | 'MAX_SCORE_NOT_POSITIVE'
+  | 'OPTIONS_REQUIRED'
+  | 'DUPLICATE_OPTION_ID'
+  | 'NUMERIC_RANGE_INVALID'
+  | 'NEGATIVE_SCORE';
+export interface TemplateIssue {
+  code: TemplateIssueCode;
+  sectionId?: string;
+  questionId?: string;
+  actual?: string;
+}
 ```
+
 **กฎ:** น้ำหนักต้อง `0 < w ≤ 100` สำหรับคำถาม/Section ที่ scored; ผลรวมเท่ากับ `100` แบบ Decimal ตรงตัว (`actual` = ผลรวมจริงเป็น string 4 ตำแหน่ง); Section ที่มีแต่ TEXT ต้องมี weight 0; TEXT question weight 0; RATING/SINGLE_CHOICE ต้องมี ≥2 options; option score ≥ 0; NUMERIC `min < max` และ `min ≥ 0`; max score > 0
 
 - [ ] **Step 1:** เขียน tests:
@@ -194,18 +270,30 @@ export interface TemplateIssue { code: TemplateIssueCode; sectionId?: string; qu
 ### Task 5: Grading scale
 
 **Files:**
+
 - Create: `src/modules/grading/grade.ts`, `src/modules/grading/defaults.ts`
 - Test: `tests/unit/grading/grade.test.ts`
 
 **Interfaces:**
+
 - Produces:
+
 ```ts
-export interface GradeItem { code: string; label: string; minScore: string; minInclusive: boolean }
-export type GradingIssueCode = 'EMPTY' | 'NOT_DESCENDING' | 'LOWEST_NOT_ZERO_INCLUSIVE' | 'OUT_OF_RANGE' | 'DUPLICATE_CODE';
-export function validateGradingScale(items: GradeItem[]): { code: GradingIssueCode; index?: number }[];
+export interface GradeItem {
+  code: string;
+  label: string;
+  minScore: string;
+  minInclusive: boolean;
+}
+export type GradingIssueCode =
+  'EMPTY' | 'NOT_DESCENDING' | 'LOWEST_NOT_ZERO_INCLUSIVE' | 'OUT_OF_RANGE' | 'DUPLICATE_CODE';
+export function validateGradingScale(
+  items: GradeItem[],
+): { code: GradingIssueCode; index?: number }[];
 export function gradeFor(score: string, items: GradeItem[]): GradeItem; // items ต้อง valid; score อยู่ใน 0–100 มิฉะนั้น throw RangeError
 export const DEFAULT_GRADING_ITEMS: GradeItem[]; // A+ >95, A ≥90, B ≥80, C ≥70, D ≥60, E ≥50, F ≥0 (label ภาษาไทย/อังกฤษตามรหัส)
 ```
+
 **กฎ:** items เรียงตาม minScore ลดลงอย่างเคร่งครัด (เท่ากันได้เฉพาะเมื่อตัวบน exclusive และตัวล่าง inclusive เช่น `>95` แล้ว `≥95` — ไม่อนุญาตในค่า default แต่ถือว่าไม่ซ้อนกัน); รายการสุดท้าย `minScore '0'` และ `minInclusive true`; minScore ใน [0,100]; `gradeFor` คืน item แรกที่ `score > min` (exclusive) หรือ `score ≥ min` (inclusive)
 
 - [ ] **Step 1:** เขียน tests ด้วย DEFAULT: `'100'`→A+, `'95.01'`→A+, `'95.00'`→A, `'90.00'`→A, `'89.99'`→B, `'50'`→E, `'49.99'`→F, `'0'`→F; `'100.01'` และ `'-1'` → throw; **Review Focus 2**: `gradeFor(toFixedHalfUp(D('94.995'),2))`→A, `'95.005'`→`'95.01'`→A+, `'89.995'`→A; validate: ไม่เรียง → `NOT_DESCENDING`, ตัวสุดท้าย 10 → `LOWEST_NOT_ZERO_INCLUSIVE`, code ซ้ำ → `DUPLICATE_CODE`, DEFAULT → `[]`
@@ -219,20 +307,44 @@ export const DEFAULT_GRADING_ITEMS: GradeItem[]; // A+ >95, A ≥90, B ≥80, C 
 ### Task 6: Evaluation workflow transitions
 
 **Files:**
+
 - Create: `src/modules/evaluations/workflow.ts`
 - Test: `tests/unit/evaluations/workflow.test.ts`
 
 **Interfaces:**
+
 - Produces:
+
 ```ts
-export const EVALUATION_STATUSES = ['PENDING','IN_PROGRESS','SUBMITTED','UNDER_REVIEW','RETURNED','APPROVED','CANCELLED'] as const;
-export type EvaluationStatus = typeof EVALUATION_STATUSES[number];
-export type WorkflowAction = 'START' | 'SUBMIT' | 'BEGIN_REVIEW' | 'APPROVE' | 'RETURN' | 'RESUME' | 'REOPEN' | 'CANCEL';
-export interface TransitionRule { from: readonly EvaluationStatus[]; to: EvaluationStatus; permission: string; requiresReason: boolean }
+export const EVALUATION_STATUSES = [
+  'PENDING',
+  'IN_PROGRESS',
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'RETURNED',
+  'APPROVED',
+  'CANCELLED',
+] as const;
+export type EvaluationStatus = (typeof EVALUATION_STATUSES)[number];
+export type WorkflowAction =
+  'START' | 'SUBMIT' | 'BEGIN_REVIEW' | 'APPROVE' | 'RETURN' | 'RESUME' | 'REOPEN' | 'CANCEL';
+export interface TransitionRule {
+  from: readonly EvaluationStatus[];
+  to: EvaluationStatus;
+  permission: string;
+  requiresReason: boolean;
+}
 export const TRANSITIONS: Record<WorkflowAction, TransitionRule>;
-export class WorkflowError extends Error { code: 'INVALID_TRANSITION' | 'REASON_REQUIRED' }
-export function nextStatus(action: WorkflowAction, current: EvaluationStatus, reason?: string): EvaluationStatus; // throws WorkflowError
+export class WorkflowError extends Error {
+  code: 'INVALID_TRANSITION' | 'REASON_REQUIRED';
+}
+export function nextStatus(
+  action: WorkflowAction,
+  current: EvaluationStatus,
+  reason?: string,
+): EvaluationStatus; // throws WorkflowError
 ```
+
 **ค่าตาม Design §7:** START PENDING→IN_PROGRESS (`evaluation.edit`); SUBMIT IN_PROGRESS→SUBMITTED (`evaluation.submit`); BEGIN_REVIEW SUBMITTED→UNDER_REVIEW (`evaluation.approve`); APPROVE UNDER_REVIEW→APPROVED (`evaluation.approve`); RETURN UNDER_REVIEW→RETURNED (`evaluation.approve`, reason); RESUME RETURNED→IN_PROGRESS (`evaluation.edit`); REOPEN APPROVED→RETURNED (`evaluation.reopen`, reason); CANCEL PENDING|IN_PROGRESS|RETURNED→CANCELLED (`assignment.manage`, reason)
 
 - [ ] **Step 1:** เขียน test แบบ table-driven ครบทุกคู่ (action × status): คู่ที่อยู่ในตารางคืน `to`, คู่อื่น throw `INVALID_TRANSITION`; RETURN/REOPEN/CANCEL ที่ reason ว่างหรือมีแต่ช่องว่าง throw `REASON_REQUIRED`; ตรวจว่า APPROVED→IN_PROGRESS และ SUBMITTED→APPROVED โดยตรงต้อง throw
@@ -246,6 +358,7 @@ export function nextStatus(action: WorkflowAction, current: EvaluationStatus, re
 ### Task 7: Prisma schema, migrations & DB-level guards
 
 **Files:**
+
 - Create: `prisma/schema.prisma`, `prisma.config.ts`, `prisma/migrations/**` (init + `guards` migration ที่เป็น raw SQL)
 - Create: `src/lib/db.ts`, `tests/integration/setup.ts`, `scripts/assert-test-db.ts`
 - Create: `docs/database-design.md` (คัดลอก §9 ของ Design + ERD + เหตุผลของ raw SQL guards)
@@ -253,11 +366,13 @@ export function nextStatus(action: WorkflowAction, current: EvaluationStatus, re
 - Test: `tests/integration/db-constraints.test.ts`
 
 **Interfaces:**
+
 - Produces: `prisma` singleton จาก `src/lib/db.ts` (generator `prisma-client`, output `src/generated/prisma`, ใช้ `PrismaPg` adapter, cache บน `globalThis` ใน dev); ชื่อ model เป็น PascalCase เอกพจน์ + `@@map("snake_plural")`, field camelCase + `@map("snake")`; Enum: `DataScope`, `EmploymentStatus`, `QuestionType`, `UnansweredPolicy`, `TemplateStatus`, `PeriodStatus`, `EvaluatorType`, `EvaluationStatus` (ค่าตรงกับ Task 6), `RevisionTrigger`, `ReviewAction`
 - ทุก model/คอลัมน์ตาม Design §9.4 (รวม `questions.unansweredPolicy` และ `template_questions.unansweredPolicy` ตาม D-01)
 - `pnpm db:reset:test` = `tsx scripts/assert-test-db.ts && prisma migrate reset --force --skip-seed` โดยใช้ `DATABASE_URL_TEST` (script จะ exit 1 ถ้าชื่อ DB ไม่ลงท้าย `_test`)
 
 **Raw SQL ใน migration `guards`:**
+
 - `CREATE EXTENSION IF NOT EXISTS pg_trgm;` + GIN trigram index บน `employees (first_name || ' ' || last_name)` และ `employee_code`
 - Partial unique: `employee_supervisors(employee_id) WHERE is_primary AND effective_to IS NULL`; `evaluation_assignments(period_id, employee_id) WHERE evaluator_type='PRIMARY' AND NOT is_cancelled`; `template_versions(template_id) WHERE status='DRAFT'`
 - CHECK: `employee_supervisors.employee_id <> supervisor_employee_id`
@@ -285,10 +400,12 @@ export function nextStatus(action: WorkflowAction, current: EvaluationStatus, re
 ### Task 8: Settings schemas & seed data
 
 **Files:**
+
 - Create: `src/modules/settings/schemas.ts`, `src/modules/rbac/permissions.ts`, `prisma/seed-base.ts`, `prisma/seed-demo.ts`
 - Test: `tests/unit/settings/schemas.test.ts`, `tests/integration/seed.test.ts`
 
 **Interfaces:**
+
 - Produces (`settings/schemas.ts`): `SETTINGS_SCHEMAS` เป็น map key → Zod schema + `SETTINGS_DEFAULTS`: `company.name` (string), `company.logoPath` (string|null), `locale.timezone` (`'Asia/Bangkok'`), `locale.dateFormat` (`'dd/MM/yyyy'`, ปี พ.ศ. แสดงผลใน UI), `scoring.decimalPrecision` (int 0–4, default 2), `scoring.defaultRatingScale` (options 1–5 → 20/50/80/90/100 พร้อมคำอธิบายจาก Spec §4.4), `scoring.defaultGradingScaleCode` (`'DEFAULT'`), `evaluation.scoreVisibleToEvaluator` (bool, default `true`), `evaluation.requireSummaryFields` (`{strengths:boolean, improvements:boolean, developmentPlan:boolean}` default ทุกตัว `true`), `workflow.allowSelfApproval` (bool, default `false`), `auth.sessionHours` (int 1–24, default 8), `auth.passwordMinLength` (int ≥10, default 10); `type SettingKey = keyof typeof SETTINGS_SCHEMAS`
 - Produces (`rbac/permissions.ts`): `PERMISSIONS` (readonly array `{ code, module, action, descriptionTh }`) สำหรับ modules `dashboard, employee, department, position, question_category, question, template, period, assignment, evaluation, report, user, role, settings, audit, system`; actions ตาม Design §6.1 (`template.publish`, `evaluation.reopen`, `employee.import`, `assignment.manage`, `period.manage`, `system.all` ฯลฯ); `DEFAULT_ROLES`: `SUPER_ADMIN` (`system.all`), `HR_ADMIN`, `SUPERVISOR` (`dashboard.view, evaluation.view, evaluation.edit, evaluation.submit`), `APPROVER` (`dashboard.view, evaluation.view, evaluation.approve, report.view, report.export`)
 - `seed-base.ts` ทำงานซ้ำได้ (upsert): permissions, roles, role_permissions, grading scale `DEFAULT` v1 จาก `DEFAULT_GRADING_ITEMS`, settings defaults (ไม่เขียนทับค่าที่มีอยู่), Super Admin จาก `INITIAL_ADMIN_*` (hash ด้วย Argon2id; ติดตั้ง `@node-rs/argon2@2.2.2`; `mustChangePassword=true`; ถ้ามี user อยู่แล้วไม่แก้รหัส)
@@ -306,12 +423,14 @@ export function nextStatus(action: WorkflowAction, current: EvaluationStatus, re
 ### Task 9: Health endpoint & Docker (dev/prod skeleton)
 
 **Files:**
+
 - Create: `src/app/api/health/route.ts`, `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `docker/entrypoint.sh`
 - Modify: `next.config.ts` (`output: 'standalone'`, security headers: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`)
 - Modify: `docs/architecture.md` (หัวข้อ Local Development)
 - Test: `tests/integration/health.test.ts`
 
 **Interfaces:**
+
 - Produces: `GET /api/health` → `200 {"status":"ok","db":"ok"}` หรือ `503 {"status":"error","db":"error"}` (ห้ามส่งรายละเอียด error ออกไป), header `Cache-Control: no-store`
 - Compose services: `db` (`postgres:16-alpine`, volume `pgdata`, **ไม่มี `ports`**, healthcheck `pg_isready`), `app` (build จาก Dockerfile, `depends_on: db: condition: service_healthy`, healthcheck เรียก `/api/health`, `ports: ["127.0.0.1:3000:3000"]`, env จาก `.env`); Caddy และ backup จะเพิ่มใน M11
 - Dockerfile: multi-stage `node:22-alpine` (deps → build → runner), รันด้วย user non-root, entrypoint รัน `prisma migrate deploy` แล้ว `node server.js`
@@ -329,6 +448,7 @@ export function nextStatus(action: WorkflowAction, current: EvaluationStatus, re
 ### Task 10: M1 wrap-up
 
 **Files:**
+
 - Modify: `docs/decisions.md` (เพิ่ม D-12 auth library = next-auth 4.24.15 เพราะ v5 ยังเป็น beta; D-13 TypeScript 5.9.3; D-14 Prisma 7.10.1 แทน 8.0 RC; และ version อื่นที่ต้องถอย)
 - Create: `README.md` (ภาพรวม, prerequisites, quick start: `pnpm i`, `.env`, `pnpm db:migrate`, `pnpm db:seed:base`, `pnpm dev`, รายการคำสั่ง test)
 

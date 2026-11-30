@@ -5,21 +5,21 @@
 
 สถานะ: **Approved** = ผู้ใช้อนุมัติแล้ว · **Proposed** = ผู้พัฒนาเสนอ รอการตรวจ
 
-| ID | วันที่ | เรื่อง | การตัดสินใจ | สถานะ |
-|---|---|---|---|---|
-| U1 | 2026-11-30 | ทุกข้อใน Section เป็น N/A | Block Submission | Approved |
-| U2 | 2026-11-30 | Snapshot Strategy | แบบผสม: ตาราง Snapshot + ผลคำนวณที่เก็บไว้ + JSON Breakdown | Approved |
-| U3 | 2026-11-30 | Submitted → Under Review | อัตโนมัติเมื่อ Approver เปิดเอกสาร | Approved (ไม่คัดค้าน) |
-| U4 | 2026-11-30 | User ↔ Employee | `users.employee_id` nullable unique | Approved (ไม่คัดค้าน) |
-| U5 | 2026-11-30 | Scope ของ Approver | ราย User: ALL หรือรายแผนก | Approved (ไม่คัดค้าน) |
-| D-01 | 2026-11-30 | Optional ที่ไม่ได้ตอบ | ตัวเลือกรายคำถาม: EXCLUDE (default, เหมือน N/A) หรือ ZERO | Approved |
-| D-02 | 2026-11-30 | Evaluator = Approver | ไม่อนุญาตเป็นค่าเริ่มต้น (Setting เปิดได้) | Approved |
-| D-03 | 2026-11-30 | Default Approver | ราย Department, HR แก้รายคนได้ | Approved |
-| D-04 | 2026-11-30 | Scope ของ Supervisor | เฉพาะ Assignment ของตนเอง | Approved |
-| D-05 | 2026-11-30 | Score Visibility | System Default + Override รายรอบ | Approved |
-| D-06 | 2026-11-30 | Reopen หลังปิดรอบ | ต้องเปิดรอบกลับก่อน | Approved |
-| D-07 | 2026-11-30 | Normalization Numeric | actual/max ตาม Spec | Approved |
-| D-08 | 2026-11-30 | Rounding | ROUND_HALF_UP ที่คะแนนรวมครั้งเดียว | Approved |
-| D-09 | 2026-11-30 | ตาราง question_versions | ตัดออก ใช้ Template Snapshot + Audit Log | Approved |
-| D-10 | 2026-11-30 | ภาษา | ไทยอย่างเดียวใน v1 (มีโครง dictionary) | Approved |
-| D-11 | 2026-11-30 | Login | username/password, ขั้นต่ำ 10 ตัวอักษร | Approved |
+| ID   | วันที่        | เรื่อง                     | การตัดสินใจ                                               | สถานะ              |
+| ---- | ---------- | ------------------------ | ------------------------------------------------------- | ------------------ |
+| U1   | 2026-11-30 | ทุกข้อใน Section เป็น N/A   | Block Submission                                        | Approved           |
+| U2   | 2026-11-30 | Snapshot Strategy        | แบบผสม: ตาราง Snapshot + ผลคำนวณที่เก็บไว้ + JSON Breakdown | Approved           |
+| U3   | 2026-11-30 | Submitted → Under Review | อัตโนมัติเมื่อ Approver เปิดเอกสาร                            | Approved (ไม่คัดค้าน) |
+| U4   | 2026-11-30 | User ↔ Employee          | `users.employee_id` nullable unique                     | Approved (ไม่คัดค้าน) |
+| U5   | 2026-11-30 | Scope ของ Approver       | ราย User: ALL หรือรายแผนก                                | Approved (ไม่คัดค้าน) |
+| D-01 | 2026-11-30 | Optional ที่ไม่ได้ตอบ        | ตัวเลือกรายคำถาม: EXCLUDE (default, เหมือน N/A) หรือ ZERO   | Approved           |
+| D-02 | 2026-11-30 | Evaluator = Approver     | ไม่อนุญาตเป็นค่าเริ่มต้น (Setting เปิดได้)                       | Approved           |
+| D-03 | 2026-11-30 | Default Approver         | ราย Department, HR แก้รายคนได้                            | Approved           |
+| D-04 | 2026-11-30 | Scope ของ Supervisor     | เฉพาะ Assignment ของตนเอง                               | Approved           |
+| D-05 | 2026-11-30 | Score Visibility         | System Default + Override รายรอบ                        | Approved           |
+| D-06 | 2026-11-30 | Reopen หลังปิดรอบ          | ต้องเปิดรอบกลับก่อน                                         | Approved           |
+| D-07 | 2026-11-30 | Normalization Numeric    | actual/max ตาม Spec                                     | Approved           |
+| D-08 | 2026-11-30 | Rounding                 | ROUND_HALF_UP ที่คะแนนรวมครั้งเดียว                          | Approved           |
+| D-09 | 2026-11-30 | ตาราง question_versions  | ตัดออก ใช้ Template Snapshot + Audit Log                  | Approved           |
+| D-10 | 2026-11-30 | ภาษา                     | ไทยอย่างเดียวใน v1 (มีโครง dictionary)                     | Approved           |
+| D-11 | 2026-11-30 | Login                    | username/password, ขั้นต่ำ 10 ตัวอักษร                       | Approved           |
