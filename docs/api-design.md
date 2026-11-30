@@ -1,0 +1,59 @@
+# API Design
+
+REST + JSON ใต้ `/api/v1` (Design §12). Route Handlers ทุกตัวที่ต้อง Login ห่อด้วย `withAuth()` (`src/lib/route.ts`)
+
+## Conventions
+
+| เรื่อง                | กติกา                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| Authentication      | Cookie session ของ next-auth (`/api/auth/*`); ตรวจ session + สิทธิ์จาก DB ทุก Request             |
+| CSRF                | Method ที่ไม่ใช่ GET/HEAD/OPTIONS ต้องมี `Origin` ตรงกับ `APP_URL` → ไม่ตรง 403 `BAD_ORIGIN`          |
+| List                | `?page=1&pageSize=20` (`pageSize` ≤ 100) → `{ data: [...], meta: { page, pageSize, total } }` |
+| Item                | `{ data: {...} }`; Create → `201 { id }`; Action ที่ไม่มีผลลัพธ์ → `204`                            |
+| Concurrency         | Update ส่ง `version` ที่อ่านมา → ไม่ตรง 409 `VERSION_CONFLICT`                                     |
+| Error               | `{ error: { code, message, details? } }` — `message` เป็นภาษาไทย แสดงผู้ใช้ได้; ไม่มี stack trace    |
+| Out-of-scope record | 404 `NOT_FOUND` (ไม่บอกว่ามีอยู่)                                                                  |
+
+### Error codes
+
+| Code                       | HTTP | ความหมาย                                          |
+| -------------------------- | ---- | ------------------------------------------------- |
+| `VALIDATION`               | 400  | ข้อมูลไม่ถูกต้อง — `details` = `{ field: [messages] }` |
+| `INVALID_PASSWORD`         | 400  | รหัสผ่านปัจจุบันไม่ถูกต้อง                                |
+| `UNAUTHENTICATED`          | 401  | ไม่มี session / session หมดอายุ / ถูกเพิกถอน           |
+| `FORBIDDEN`                | 403  | ไม่มีสิทธิ์                                            |
+| `PASSWORD_CHANGE_REQUIRED` | 403  | ต้องเปลี่ยนรหัสผ่านก่อน (ยกเว้น `/api/v1/me/password`)   |
+| `BAD_ORIGIN`               | 403  | คำขอเปลี่ยนข้อมูลไม่ได้มาจากระบบนี้                       |
+| `NOT_FOUND`                | 404  | ไม่พบ หรืออยู่นอกขอบเขตข้อมูล                           |
+| `CONFLICT`                 | 409  | ข้อมูลซ้ำ / ยังถูกใช้งานอยู่                              |
+| `VERSION_CONFLICT`         | 409  | ข้อมูลถูกแก้โดยผู้อื่น                                    |
+| `LAST_SUPER_ADMIN`         | 409  | การกระทำนี้จะทำให้ไม่เหลือ Super Admin ที่ใช้งานได้        |
+| `RATE_LIMITED`             | 429  | (ใช้ในขั้นตอน Login)                                 |
+| `INTERNAL`                 | 500  | ข้อผิดพลาดภายใน — รายละเอียดอยู่ใน log ฝั่ง server เท่านั้น |
+
+## Endpoints (M2)
+
+| Method | Path                                | Permission                    | Body / Query                                                                                      | Response                                               |
+| ------ | ----------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| GET    | `/api/health`                       | —                             | —                                                                                                 | `200 {status:'ok',db:'ok'}` / `503`                    |
+| *      | `/api/auth/*`                       | —                             | next-auth (credentials: `username`, `password`)                                                   | session cookie                                         |
+| POST   | `/api/v1/me/password`               | login (อนุญาตแม้ต้องเปลี่ยนรหัส)    | `{ currentPassword, newPassword }`                                                                | 204 — session เดิมถูกเพิกถอน ต้อง sign-in ใหม่              |
+| GET    | `/api/v1/users`                     | `user.view`                   | `page, pageSize, search, active=true\|false`                                                      | list ของ `UserListItem`                                |
+| POST   | `/api/v1/users`                     | `user.create`                 | `{ username, displayName, email?, employeeId?, roleIds[], dataScope, departmentIds[], password }` | 201 `{ id }`                                           |
+| GET    | `/api/v1/users/{id}`                | `user.view`                   | —                                                                                                 | `{ data: UserListItem }`                               |
+| PATCH  | `/api/v1/users/{id}`                | `user.edit`                   | `{ version, displayName?, email?, employeeId?, roleIds?, dataScope?, departmentIds?, isActive? }` | `{ data: UserListItem }`                               |
+| POST   | `/api/v1/users/{id}/reset-password` | `user.edit`                   | `{ password }`                                                                                    | 204 — ผู้ใช้ต้องเปลี่ยนรหัสเมื่อ login                          |
+| GET    | `/api/v1/lookups/employees`         | `user.create` หรือ `user.edit` | `q`                                                                                               | ≤ 20 รายการ `{ id, employeeCode, name, linkedUserId }` |
+| GET    | `/api/v1/roles`                     | `role.view`                   | —                                                                                                 | `{ data: RoleListItem[] }`                             |
+| POST   | `/api/v1/roles`                     | `role.manage`                 | `{ code, name, description?, permissionCodes[] }`                                                 | 201 `{ id }`                                           |
+| GET    | `/api/v1/roles/{id}`                | `role.view`                   | —                                                                                                 | `{ data: RoleListItem }`                               |
+| PATCH  | `/api/v1/roles/{id}`                | `role.manage`                 | `{ name?, description?, permissionCodes? }`                                                       | 204                                                    |
+| DELETE | `/api/v1/roles/{id}`                | `role.manage`                 | —                                                                                                 | 204 (เฉพาะ role ที่ไม่ใช่ระบบและไม่มีผู้ใช้)                    |
+| GET    | `/api/v1/permissions`               | `role.view`                   | —                                                                                                 | `{ data: [{ code, module, action, description }] }`    |
+
+`UserListItem`: `{ id, username, displayName, email, isActive, dataScope, roles[{id,code,name}], employee{id,employeeCode,name}|null, lastLoginAt, departmentIds[], version }` — ไม่มี password hash เด็ดขาด
+
+## Login
+
+- ผิด ≥ 5 ครั้ง/15 นาที ต่อ username หรือ ≥ 20 ครั้ง/15 นาที ต่อ IP (เมื่อรู้ IP จาก `X-Forwarded-For` ของ Caddy) → ปฏิเสธ 15 นาที
+- ข้อความผิดพลาดเดียวสำหรับทุกกรณีที่ไม่ใช่ rate limit (ไม่เปิดเผยว่ามีบัญชีอยู่)

@@ -92,3 +92,12 @@ Integration tests ต้องมี `DATABASE_URL_TEST` ที่ชื่อ d
 ## Docker (internal server)
 
 `docker compose up -d --build` — services `db` (ไม่เปิด port ออกนอก compose network) และ `app` (bind `127.0.0.1:3000`; Caddy HTTPS + backup จะเพิ่มใน M11) — app รัน `prisma migrate deploy` ทุกครั้งที่ start
+
+## Authentication & authorization flow (M2)
+
+1. `/login` → next-auth Credentials → `verifyCredentials()` (Argon2id, rate limit จาก `login_attempts`) → JWT cookie มีแค่ `uid`, `sv`, `lit`
+2. ทุก Request: `getSessionUser()` (`src/modules/auth/session.ts`) อ่าน cookie → `loadAuthContext()` จาก DB (roles → permissions, department scopes) → `isSessionValid()` (active, `session_version` ตรง, ไม่เกิน `auth.sessionHours`) → `AuthContext`
+3. Page: `requirePageUser(permission?)` → ไม่ login ไป `/login`, ต้องเปลี่ยนรหัสไป `/change-password`, ไม่มีสิทธิ์ไป `/forbidden`
+4. API: `withAuth({ permission })` → Origin check → session → `PASSWORD_CHANGE_REQUIRED` → permission → handler → `errorResponse()`
+5. `src/proxy.ts` แค่ redirect คนที่ไม่มี cookie ไปหน้า Login (UX) — ไม่ได้ตรวจสิทธิ์
+6. Sidebar แสดงตาม `visibleNav(ctx)` — การซ่อนเมนูไม่ใช่การควบคุมสิทธิ์

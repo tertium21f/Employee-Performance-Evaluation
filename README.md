@@ -4,7 +4,7 @@
 
 - Requirements: [`docs/requirements.md`](docs/requirements.md)
 - Design: [`docs/superpowers/specs/2026-11-30-employee-performance-evaluation-design.md`](docs/superpowers/specs/2026-11-30-employee-performance-evaluation-design.md)
-- Architecture: [`docs/architecture.md`](docs/architecture.md) · Database: [`docs/database-design.md`](docs/database-design.md) · Decisions: [`docs/decisions.md`](docs/decisions.md)
+- Architecture: [`docs/architecture.md`](docs/architecture.md) · API: [`docs/api-design.md`](docs/api-design.md) · Database: [`docs/database-design.md`](docs/database-design.md) · Decisions: [`docs/decisions.md`](docs/decisions.md)
 
 ## Prerequisites
 
