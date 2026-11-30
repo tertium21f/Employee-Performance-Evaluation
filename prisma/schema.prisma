@@ -101,8 +101,6 @@ model User {
   isActive           Boolean   @default(true) @map("is_active")
   dataScope          DataScope @default(ASSIGNED) @map("data_scope")
   sessionVersion     Int       @default(1) @map("session_version")
-  failedLoginCount   Int       @default(0) @map("failed_login_count")
-  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(3)
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(3)
   passwordChangedAt  DateTime? @map("password_changed_at") @db.Timestamptz(3)
   mustChangePassword Boolean   @default(false) @map("must_change_password")
