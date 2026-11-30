@@ -1,7 +1,7 @@
 # Employee Performance Evaluation System — Design
 
 - วันที่: 2026-11-30
-- สถานะ: Draft รออนุมัติ
+- สถานะ: Approved (2026-11-30)
 - Requirements ต้นฉบับ: [`docs/requirements.md`](../../requirements.md)
 - บันทึกการตัดสินใจ: [`docs/decisions.md`](../../decisions.md)
 
@@ -212,7 +212,8 @@ Input เป็น Snapshot ของ Template Version และคำตอบ 
 
 ### 8.2 Section และ Final
 - `weighted_i = normalized_i × w_i / 100`
-- คำถามที่ไม่นับคะแนน (N/A หรือ Optional ที่ไม่ได้ตอบ): ตัดน้ำหนักออก แล้วปรับสัดส่วนน้ำหนักที่เหลือ
+- คำถาม Optional ที่ไม่ได้ตอบ: ขึ้นกับ flag `unanswered_policy` ของคำถาม (D-01) — `EXCLUDE` (default, เหมือน N/A) หรือ `ZERO` (นับเป็น 0 คะแนน)
+- คำถามที่ไม่นับคะแนน (N/A หรือ Optional+EXCLUDE ที่ไม่ได้ตอบ): ตัดน้ำหนักออก แล้วปรับสัดส่วนน้ำหนักที่เหลือ
   `effective_w_i = w_i × 100 / Σ w_(counted)` → `section = Σ normalized_i × effective_w_i / 100`
 - ถ้าไม่มีข้อที่นับคะแนนเหลือใน Section ที่มีคำถามคิดคะแนน → Error `SECTION_ALL_NA` และ Block Submit (U1)
 - `final = Σ section_s × W_s / 100` (เฉพาะ Section ที่มีคำถามคิดคะแนน)
@@ -314,7 +315,7 @@ erDiagram
 
 **Question Bank**
 - `question_categories`: id, code unique, name, sort_order, is_active
-- `questions`: id, code unique, title, description?, category_id, type (`RATING|NUMERIC|YES_NO|SINGLE_CHOICE|TEXT`), config jsonb (min/max, yes/no score — validate ด้วย Zod ตาม type), is_required, allow_na, require_na_reason, require_comment, is_active, revision, version, created_by/at, updated_by/at
+- `questions`: id, code unique, title, description?, category_id, type (`RATING|NUMERIC|YES_NO|SINGLE_CHOICE|TEXT`), config jsonb (min/max, yes/no score — validate ด้วย Zod ตาม type), is_required, unanswered_policy (`EXCLUDE|ZERO`, ใช้เมื่อไม่ Required), allow_na, require_na_reason, require_comment, is_active, revision, version, created_by/at, updated_by/at
 - `question_options`: id, question_id, sort_order, value_label (เช่น "3"), description, score Decimal
 - `question_departments`, `question_positions` (ใช้กรองหาคำถาม)
 - ลบได้เฉพาะคำถามที่ยังไม่เคยถูกใช้ใน template_questions; ไม่เช่นนั้นทำได้แค่ Inactive
@@ -323,7 +324,7 @@ erDiagram
 - `evaluation_templates`: id, code unique, name, description, is_active, created_by/at + `template_departments`, `template_positions`
 - `template_versions`: id, template_id, version_no, status (`DRAFT|PUBLISHED|ARCHIVED`), name/description snapshot, evaluator_instructions?, total_score (100), published_at/by, version — unique (template_id, version_no); มี Draft ได้ไม่เกิน 1 ต่อ Template (partial unique)
 - `template_sections`: id, template_version_id, sort_order, title, description, weight Decimal
-- `template_questions`: id, section_id, sort_order, source_question_id?, source_question_revision, code, title, description, guidance?, type, config jsonb, weight Decimal, is_required, allow_na, require_na_reason, require_comment, category_name (snapshot)
+- `template_questions`: id, section_id, sort_order, source_question_id?, source_question_revision, code, title, description, guidance?, type, config jsonb, weight Decimal, is_required, unanswered_policy, allow_na, require_na_reason, require_comment, category_name (snapshot) — ค่าเริ่มต้นคัดลอกจาก Question และแก้ได้ใน Builder ขณะเป็น Draft
 - `template_question_options`: id, template_question_id, sort_order, value_label, description, score
 - Service ปฏิเสธการแก้ Version ที่ไม่ใช่ DRAFT และมี DB Trigger กันการแก้ section/question ของ Version ที่ PUBLISHED ซ้ำอีกชั้น
 
@@ -504,11 +505,11 @@ Sidebar ตาม Requirements §9 และแสดงเฉพาะเมน
 
 ---
 
-## 18. Calls ที่ผมตัดสินใจเอง (ขอให้ตรวจ)
+## 18. Decisions เพิ่มเติม (ผู้ใช้อนุมัติ 2026-11-30)
 
 | ID | เรื่อง | การตัดสินใจ | กระทบ |
 |---|---|---|---|
-| D-01 | คำถาม Optional ที่ไม่ได้ตอบ | ไม่นับคะแนน (เหมือน N/A) และเกลี่ยน้ำหนักภายใน Section | คะแนน |
+| D-01 | คำถาม Optional ที่ไม่ได้ตอบ | Admin เลือกได้ตอนสร้างคำถาม: `EXCLUDE` ไม่นับ (เหมือน N/A, default) หรือ `ZERO` นับเป็น 0 — Snapshot ลง Template | คะแนน |
 | D-02 | Evaluator = Approver คนเดียวกัน | ไม่อนุญาตเป็นค่าเริ่มต้น; เปิดได้ที่ Setting `workflow.allowSelfApproval` | Workflow |
 | D-03 | Default Approver | ใช้ `departments.default_approver_user_id` และ HR แก้รายคนได้ | Workflow |
 | D-04 | Scope ของ Supervisor | เห็นเฉพาะคนที่ได้รับ Assignment (ไม่ได้ดูจากผังองค์กร) รวมถึงประวัติ: เห็นเฉพาะเอกสารที่ตัวเองเป็นผู้ประเมิน | สิทธิ์ |
