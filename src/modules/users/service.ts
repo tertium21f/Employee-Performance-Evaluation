@@ -4,7 +4,8 @@ import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { assertPasswordPolicy } from '@/modules/auth/account-service';
 import { hashPassword } from '@/modules/auth/password';
-import { SUPER_PERMISSION, type AuthContext } from '@/modules/rbac/policy';
+import type { AuthContext } from '@/modules/rbac/policy';
+import { assertSuperAdminRemains, isActiveSuperAdmin } from '@/modules/rbac/super-admin';
 import { createUserSchema, updateUserSchema, type ListUsersQuery } from './schemas';
 
 type Tx = Prisma.TransactionClient;
@@ -90,20 +91,6 @@ export async function getUser(db: DbClient | Tx, id: string) {
   const u = await db.user.findUnique({ where: { id }, select: userSelect });
   if (!u) throw new AppError('NOT_FOUND');
   return toItem(u);
-}
-
-const hasSuperRole = {
-  roles: { some: { role: { permissions: { some: { permission: { code: SUPER_PERMISSION } } } } } },
-} satisfies Prisma.UserWhereInput;
-
-async function isActiveSuperAdmin(tx: Tx, userId: string): Promise<boolean> {
-  return (await tx.user.count({ where: { id: userId, isActive: true, ...hasSuperRole } })) > 0;
-}
-
-/** Throws (rolling back the surrounding transaction) if no active super admin would remain. */
-async function assertSuperAdminRemains(tx: Tx) {
-  const count = await tx.user.count({ where: { isActive: true, ...hasSuperRole } });
-  if (count === 0) throw new AppError('LAST_SUPER_ADMIN');
 }
 
 async function assertRolesExist(tx: Tx, roleIds: string[]) {
