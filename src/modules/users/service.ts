@@ -1,10 +1,17 @@
 import type { Prisma } from '@/generated/prisma/client';
-import { AppError, parseInput } from '@/lib/errors';
+import { AppError, assertUuid, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { assertPasswordPolicy } from '@/modules/auth/account-service';
 import { hashPassword } from '@/modules/auth/password';
 import type { AuthContext } from '@/modules/rbac/policy';
+import {
+  assertCanGrant,
+  assertSuperAdminActor,
+  lockSuperAdminInvariant,
+  permissionCodesOfRoles,
+} from '@/modules/rbac/grant';
+import { can } from '@/modules/rbac/policy';
 import { assertSuperAdminRemains, isActiveSuperAdmin } from '@/modules/rbac/super-admin';
 import { createUserSchema, updateUserSchema, type ListUsersQuery } from './schemas';
 
@@ -88,6 +95,7 @@ export async function listUsers(db: DbClient, q: ListUsersQuery) {
 }
 
 export async function getUser(db: DbClient | Tx, id: string) {
+  assertUuid(id);
   const u = await db.user.findUnique({ where: { id }, select: userSelect });
   if (!u) throw new AppError('NOT_FOUND');
   return toItem(u);
@@ -116,6 +124,7 @@ export async function createUser(db: DbClient, actor: AuthContext, raw: unknown)
       throw new AppError('CONFLICT', 'ชื่อผู้ใช้นี้ถูกใช้แล้ว');
     }
     await assertRolesExist(tx, input.roleIds);
+    assertCanGrant(actor, await permissionCodesOfRoles(tx, input.roleIds));
     await assertEmployeeFree(tx, input.employeeId);
     const user = await tx.user.create({
       data: {
@@ -147,9 +156,11 @@ export async function createUser(db: DbClient, actor: AuthContext, raw: unknown)
 export async function updateUser(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(updateUserSchema, raw);
   await db.$transaction(async (tx) => {
+    await lockSuperAdminInvariant(tx);
     const before = await getUser(tx, id);
     if (before.version !== input.version) throw new AppError('VERSION_CONFLICT');
     const wasSuperAdmin = await isActiveSuperAdmin(tx, id);
+    if (wasSuperAdmin) assertSuperAdminActor(actor);
 
     const rolesChanged =
       input.roleIds !== undefined &&
@@ -159,7 +170,11 @@ export async function updateUser(db: DbClient, actor: AuthContext, id: string, r
           .sort()
           .join();
     const activeChanged = input.isActive !== undefined && input.isActive !== before.isActive;
+    if (activeChanged && !can(actor, 'user.delete')) throw new AppError('FORBIDDEN');
     if (input.roleIds) await assertRolesExist(tx, input.roleIds);
+    if (rolesChanged && input.roleIds) {
+      assertCanGrant(actor, await permissionCodesOfRoles(tx, input.roleIds));
+    }
     if (input.employeeId !== undefined) await assertEmployeeFree(tx, input.employeeId, id);
     const scope = input.dataScope ?? before.dataScope;
     const departments = input.departmentIds ?? before.departmentIds;
@@ -227,8 +242,10 @@ export async function resetPassword(
   id: string,
   newPassword: string,
 ) {
+  assertUuid(id);
   const user = await db.user.findUnique({ where: { id }, select: { username: true } });
   if (!user) throw new AppError('NOT_FOUND');
+  if (await db.$transaction((tx) => isActiveSuperAdmin(tx, id))) assertSuperAdminActor(actor);
   await assertPasswordPolicy(db, newPassword, user.username);
   const passwordHash = await hashPassword(newPassword);
   await db.$transaction(async (tx) => {

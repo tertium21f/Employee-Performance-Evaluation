@@ -51,9 +51,12 @@ REST + JSON ใต้ `/api/v1` (Design §12). Route Handlers ทุกตัว
 | DELETE | `/api/v1/roles/{id}`                | `role.manage`                 | —                                                                                                 | 204 (เฉพาะ role ที่ไม่ใช่ระบบและไม่มีผู้ใช้)                    |
 | GET    | `/api/v1/permissions`               | `role.view`                   | —                                                                                                 | `{ data: [{ code, module, action, description }] }`    |
 
+การมอบ Role/Permission ตาม D-28: ผู้ที่ไม่ใช่ Super Admin ได้ 403 `FORBIDDEN` เมื่อพยายามมอบสิทธิ์ดูแลระบบที่ตนไม่มี หรือแก้ไข Super Admin; id ที่ไม่ใช่ UUID ได้ 404
+
 `UserListItem`: `{ id, username, displayName, email, isActive, dataScope, roles[{id,code,name}], employee{id,employeeCode,name}|null, lastLoginAt, departmentIds[], version }` — ไม่มี password hash เด็ดขาด
 
 ## Login
 
-- ผิด ≥ 5 ครั้ง/15 นาที ต่อ username หรือ ≥ 20 ครั้ง/15 นาที ต่อ IP (เมื่อรู้ IP จาก `X-Forwarded-For` ของ Caddy) → ปฏิเสธ 15 นาที
+- ผิด ≥ 5 ครั้ง/15 นาที ต่อ username+IP, ≥ 20 ครั้งต่อ username (ทุก IP) หรือ ≥ 20 ครั้งต่อ IP (เมื่อรู้ IP จาก `X-Forwarded-For` ของ Caddy) → ปฏิเสธ; Login สำเร็จล้างตัวนับของ username นั้น
+- Logout เพิกถอน session ที่ server (session อื่นของผู้ใช้เดียวกันหลุดด้วย)
 - ข้อความผิดพลาดเดียวสำหรับทุกกรณีที่ไม่ใช่ rate limit (ไม่เปิดเผยว่ามีบัญชีอยู่)

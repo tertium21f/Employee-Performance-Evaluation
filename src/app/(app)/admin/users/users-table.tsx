@@ -53,6 +53,7 @@ export function UsersTable(props: {
   departments: Option[];
   canCreate: boolean;
   canEdit: boolean;
+  canDelete: boolean;
   currentUserId: string;
 }) {
   const router = useRouter();
@@ -166,19 +167,21 @@ export function UsersTable(props: {
                   <KeyRound />
                   รีเซ็ตรหัสผ่าน
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant={row.original.isActive ? 'destructive' : 'default'}
-                  onSelect={() => setToggling(row.original)}
-                >
-                  <Power />
-                  {row.original.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-                </DropdownMenuItem>
+                {props.canDelete && (
+                  <DropdownMenuItem
+                    variant={row.original.isActive ? 'destructive' : 'default'}
+                    onSelect={() => setToggling(row.original)}
+                  >
+                    <Power />
+                    {row.original.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null,
       },
     ],
-    [props.canEdit],
+    [props.canEdit, props.canDelete],
   );
 
   return (

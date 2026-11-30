@@ -1,9 +1,10 @@
 import type { Prisma } from '@/generated/prisma/client';
-import { AppError, parseInput } from '@/lib/errors';
+import { AppError, assertUuid, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { SUPER_PERMISSION, type AuthContext } from './policy';
 import { createRoleSchema, updateRoleSchema } from './schemas';
+import { assertCanGrant, assertSuperAdminActor, lockSuperAdminInvariant } from './grant';
 import { assertSuperAdminRemains, SUPER_ADMIN_ROLE } from './super-admin';
 
 type Tx = Prisma.TransactionClient;
@@ -58,6 +59,7 @@ async function permissionIdsFor(tx: Tx, codes: string[]): Promise<string[]> {
 }
 
 async function roleOrThrow(tx: Tx, id: string) {
+  assertUuid(id);
   const role = await tx.role.findUnique({
     where: { id },
     include: {
@@ -75,6 +77,7 @@ export async function createRole(db: DbClient, actor: AuthContext, raw: unknown)
     if (await tx.role.findUnique({ where: { code: input.code } })) {
       throw new AppError('CONFLICT', 'รหัสบทบาทนี้ถูกใช้แล้ว');
     }
+    assertCanGrant(actor, input.permissionCodes);
     const permissionIds = await permissionIdsFor(tx, input.permissionCodes);
     const role = await tx.role.create({
       data: {
@@ -103,8 +106,10 @@ export async function createRole(db: DbClient, actor: AuthContext, raw: unknown)
 export async function updateRole(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(updateRoleSchema, raw);
   await db.$transaction(async (tx) => {
+    await lockSuperAdminInvariant(tx);
     const role = await roleOrThrow(tx, id);
     const before = role.permissions.map((p) => p.permission.code).sort();
+    if (before.includes(SUPER_PERMISSION)) assertSuperAdminActor(actor);
 
     await tx.role.update({
       where: { id },
@@ -116,6 +121,11 @@ export async function updateRole(db: DbClient, actor: AuthContext, id: string, r
       if (role.code === SUPER_ADMIN_ROLE && !after.includes(SUPER_PERMISSION)) {
         throw new AppError('LAST_SUPER_ADMIN', 'บทบาท Super Admin ต้องมีสิทธิ์ system.all เสมอ');
       }
+      const changed = [
+        ...after.filter((c) => !before.includes(c)),
+        ...before.filter((c) => !after.includes(c)),
+      ];
+      assertCanGrant(actor, changed);
       const permissionIds = await permissionIdsFor(tx, after);
       await tx.rolePermission.deleteMany({ where: { roleId: id } });
       await tx.rolePermission.createMany({

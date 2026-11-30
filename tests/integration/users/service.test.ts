@@ -167,4 +167,89 @@ describe('users service', () => {
       code: 'NOT_FOUND',
     });
   });
+
+  describe('delegated administration cannot escalate', () => {
+    const delegated = ['user.view', 'user.create', 'user.edit', 'user.delete'];
+
+    it('cannot create a super admin', async () => {
+      const hr = await makeActor(db, delegated);
+      await expect(
+        createUser(db, hr, input({ roleIds: [roles.SUPER_ADMIN!], dataScope: 'ALL' })),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    });
+
+    it('can still create an ordinary supervisor', async () => {
+      const hr = await makeActor(db, delegated);
+      await expect(createUser(db, hr, input())).resolves.toHaveProperty('id');
+    });
+
+    it('cannot add the super admin role to themselves', async () => {
+      const hr = await makeActor(db, delegated);
+      const self = await db.user.findUniqueOrThrow({ where: { id: hr.userId } });
+      await expect(
+        updateUser(db, hr, hr.userId, { version: self.version, roleIds: [roles.SUPER_ADMIN!] }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    });
+
+    it('cannot reset the password of or deactivate a super admin', async () => {
+      const hr = await makeActor(db, delegated);
+      const { id } = await createUser(
+        db,
+        actor,
+        input({ roleIds: [roles.SUPER_ADMIN!], dataScope: 'ALL' }),
+      );
+      const v = (await db.user.findUniqueOrThrow({ where: { id } })).version;
+      await expect(resetPassword(db, hr, id, 'Takeover-Pass-1')).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+      await expect(updateUser(db, hr, id, { version: v, isActive: false })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    });
+  });
+
+  it('activating or deactivating requires user.delete', async () => {
+    const editor = await makeActor(db, ['user.view', 'user.edit']);
+    const { id } = await createUser(db, actor, input());
+    const v = (await db.user.findUniqueOrThrow({ where: { id } })).version;
+    await expect(updateUser(db, editor, id, { version: v, isActive: false })).rejects.toMatchObject(
+      {
+        code: 'FORBIDDEN',
+      },
+    );
+    await expect(
+      updateUser(db, editor, id, { version: v, displayName: 'ok' }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('concurrent deactivation of the last two super admins leaves one active', async () => {
+    await db.user.updateMany({
+      where: { roles: { some: { roleId: roles.SUPER_ADMIN } } },
+      data: { isActive: false },
+    });
+    const a = await createUser(
+      db,
+      actor,
+      input({ roleIds: [roles.SUPER_ADMIN!], dataScope: 'ALL' }),
+    );
+    const b = await createUser(
+      db,
+      actor,
+      input({ roleIds: [roles.SUPER_ADMIN!], dataScope: 'ALL' }),
+    );
+    const ver = async (id: string) => (await db.user.findUniqueOrThrow({ where: { id } })).version;
+    const results = await Promise.allSettled([
+      updateUser(db, actor, a.id, { version: await ver(a.id), isActive: false }),
+      updateUser(db, actor, b.id, { version: await ver(b.id), isActive: false }),
+    ]);
+    expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    expect(await db.user.count({ where: { id: { in: [a.id, b.id] }, isActive: true } })).toBe(1);
+  });
+
+  it('a malformed id is NOT_FOUND, not a server error', async () => {
+    await expect(getUser(db, 'abc')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(resetPassword(db, actor, 'abc', 'Whatever-Pass-1')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 });

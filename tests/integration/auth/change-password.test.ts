@@ -91,3 +91,21 @@ describe('changeOwnPassword', () => {
     }
   });
 });
+
+describe('revokeSession (logout)', () => {
+  it('bumps the session version so a copied cookie stops working', async () => {
+    const { revokeSession } = await import('@/modules/auth/account-service');
+    const { user } = await makeUser();
+    await revokeSession(db, user.id, user.sessionVersion);
+    const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(after.sessionVersion).toBe(user.sessionVersion + 1);
+  });
+
+  it('does nothing for a token that is already stale', async () => {
+    const { revokeSession } = await import('@/modules/auth/account-service');
+    const { user } = await makeUser();
+    await revokeSession(db, user.id, user.sessionVersion - 1);
+    const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(after.sessionVersion).toBe(user.sessionVersion);
+  });
+});

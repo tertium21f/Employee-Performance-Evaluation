@@ -60,3 +60,19 @@ export async function changeOwnPassword(
     });
   });
 }
+
+/**
+ * Logout: invalidate the token server-side, not only the cookie (Design §13). Only the token's
+ * own session version is revoked, so replaying an already stale token cannot log anyone out.
+ * Note: sessions share one version per user, so logging out ends the user's other sessions too.
+ */
+export async function revokeSession(
+  db: DbClient,
+  userId: string,
+  sessionVersion: number,
+): Promise<void> {
+  await db.user.updateMany({
+    where: { id: userId, sessionVersion },
+    data: { sessionVersion: { increment: 1 } },
+  });
+}

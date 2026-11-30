@@ -2,6 +2,7 @@ import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { getClientIp } from '@/lib/http';
 import { prisma } from '@/lib/db';
+import { revokeSession } from './account-service';
 import { verifyCredentials } from './credentials';
 
 const useSecureCookies = (process.env.NEXTAUTH_URL ?? '').startsWith('https://');
@@ -40,6 +41,12 @@ export const authOptions: NextAuthOptions = {
       },
     }),
   ],
+  events: {
+    async signOut({ token }) {
+      if (token?.uid && typeof token.sv === 'number')
+        await revokeSession(prisma, token.uid, token.sv);
+    },
+  },
   callbacks: {
     async jwt({ token, user }) {
       if (user) {

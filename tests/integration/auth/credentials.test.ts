@@ -56,12 +56,13 @@ describe('verifyCredentials', () => {
     });
   });
 
-  it('locks a username after 5 failures even for the right password', async () => {
+  it('locks a username from one IP after 5 failures even for the right password', async () => {
     const { username } = await makeLoginUser();
+    const attacker = ip();
     for (let i = 0; i < 5; i++) {
-      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: ip() });
+      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: attacker });
     }
-    expect(await verifyCredentials(db, { username, password: PASSWORD, ip: ip() })).toEqual({
+    expect(await verifyCredentials(db, { username, password: PASSWORD, ip: attacker })).toEqual({
       ok: false,
       reason: 'RATE_LIMITED',
     });
@@ -69,13 +70,14 @@ describe('verifyCredentials', () => {
 
   it('treats an unknown username the same way (no account enumeration)', async () => {
     const username = `ghost.${next()}`;
+    const from = ip();
     for (let i = 0; i < 5; i++) {
-      expect(await verifyCredentials(db, { username, password: 'x-x-x-x-x-1', ip: ip() })).toEqual({
+      expect(await verifyCredentials(db, { username, password: 'x-x-x-x-x-1', ip: from })).toEqual({
         ok: false,
         reason: 'INVALID',
       });
     }
-    expect(await verifyCredentials(db, { username, password: 'x-x-x-x-x-1', ip: ip() })).toEqual({
+    expect(await verifyCredentials(db, { username, password: 'x-x-x-x-x-1', ip: from })).toEqual({
       ok: false,
       reason: 'RATE_LIMITED',
     });
@@ -84,8 +86,9 @@ describe('verifyCredentials', () => {
   it('ignores failures older than the 15 minute window', async () => {
     const { username } = await makeLoginUser();
     const past = new Date(Date.now() - 16 * 60 * 1000);
+    const from = ip();
     for (let i = 0; i < 5; i++) {
-      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: ip() }, past);
+      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: from }, past);
     }
     const r = await verifyCredentials(db, { username, password: PASSWORD, ip: ip() });
     expect(r.ok).toBe(true);
@@ -118,5 +121,47 @@ describe('verifyCredentials', () => {
     const { username } = await makeLoginUser();
     const r = await verifyCredentials(db, { username, password: PASSWORD, ip: 'unknown' });
     expect(r.ok).toBe(true);
+  });
+
+  it('a lockout from one IP does not block the real user on another IP (spec: per username+IP)', async () => {
+    const { username } = await makeLoginUser();
+    const attacker = ip();
+    for (let i = 0; i < 6; i++) {
+      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: attacker });
+    }
+    expect((await verifyCredentials(db, { username, password: PASSWORD, ip: ip() })).ok).toBe(true);
+  });
+
+  it('20 failures across many IPs lock the username everywhere', async () => {
+    const { username } = await makeLoginUser();
+    for (let i = 0; i < 20; i++) {
+      await verifyCredentials(db, { username, password: 'wrong-pass-1', ip: ip() });
+    }
+    expect(await verifyCredentials(db, { username, password: PASSWORD, ip: ip() })).toEqual({
+      ok: false,
+      reason: 'RATE_LIMITED',
+    });
+  });
+
+  it('a successful login resets the failure count', async () => {
+    const { username } = await makeLoginUser();
+    const from = ip();
+    for (let i = 0; i < 4; i++) {
+      await verifyCredentials(db, { username, password: 'typo-pass-1', ip: from });
+    }
+    expect((await verifyCredentials(db, { username, password: PASSWORD, ip: from })).ok).toBe(true);
+    await verifyCredentials(db, { username, password: 'typo-pass-1', ip: from });
+    expect((await verifyCredentials(db, { username, password: PASSWORD, ip: from })).ok).toBe(true);
+  });
+
+  it('concurrent wrong attempts cannot exceed the limit', async () => {
+    const { username } = await makeLoginUser();
+    const from = ip();
+    const results = await Promise.all(
+      Array.from({ length: 15 }, () =>
+        verifyCredentials(db, { username, password: 'wrong-pass-1', ip: from }),
+      ),
+    );
+    expect(results.filter((r) => !r.ok && r.reason === 'INVALID').length).toBeLessThanOrEqual(5);
   });
 });

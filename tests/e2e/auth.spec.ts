@@ -31,13 +31,21 @@ test('ignores an external callbackUrl', async ({ page }) => {
   await expect(page).toHaveURL(/localhost:3100\/dashboard$/);
 });
 
-test('logout ends the session', async ({ page }) => {
+test('logout ends the session, even for a copied cookie', async ({ page, browser }) => {
   await loginAndWait(page, E2E_ADMIN.username, E2E_ADMIN.password);
+  const copied = await page.context().cookies();
   await page.getByRole('button', { name: 'เมนูผู้ใช้' }).click();
   await page.getByRole('menuitem', { name: 'ออกจากระบบ' }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/login/);
+
+  const replay = await browser.newContext();
+  await replay.addCookies(copied);
+  const p2 = await replay.newPage();
+  await p2.goto('/dashboard');
+  await expect(p2).toHaveURL(/\/login/);
+  await replay.close();
 });
 
 test('a new user must change the initial password', async ({ page, browser }) => {

@@ -80,3 +80,10 @@ export function parseInput<T>(
   }
   throw new AppError('VALIDATION', r.error.issues[0]?.message, fieldErrors);
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Malformed ids can never match a record: answer 404 instead of a database error. */
+export function assertUuid(id: string): void {
+  if (!UUID.test(id)) throw new AppError('NOT_FOUND');
+}

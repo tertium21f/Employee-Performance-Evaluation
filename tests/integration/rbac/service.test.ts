@@ -121,4 +121,42 @@ describe('rbac service', () => {
       updateRole(db, actor, '00000000-0000-7000-8000-00000000beef', { name: 'x' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
+
+  describe('role.manage without system.all cannot escalate', () => {
+    it('cannot add an administration permission it does not hold', async () => {
+      const manager = await makeActor(db, ['role.view', 'role.manage']);
+      const { id } = await createRole(db, actor, {
+        code: code(),
+        name: 'Plain',
+        permissionCodes: [],
+      });
+      await expect(
+        updateRole(db, manager, id, { permissionCodes: ['user.edit'] }),
+      ).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+      await expect(
+        updateRole(db, manager, id, { permissionCodes: ['report.view'] }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('cannot create a role with system.all or touch the super admin role', async () => {
+      const manager = await makeActor(db, ['role.view', 'role.manage']);
+      await expect(
+        createRole(db, manager, { code: code(), name: 'Sneaky', permissionCodes: ['system.all'] }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(
+        updateRole(db, manager, roles.SUPER_ADMIN!, { name: 'Renamed' }),
+      ).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    });
+  });
+
+  it('a malformed id is NOT_FOUND', async () => {
+    await expect(updateRole(db, actor, 'abc', { name: 'x' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(deleteRole(db, actor, 'abc')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 });

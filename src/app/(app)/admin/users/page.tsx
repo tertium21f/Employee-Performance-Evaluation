@@ -39,6 +39,7 @@ export default async function UsersPage({ searchParams }: PageProps<'/admin/user
         departments={departments}
         canCreate={can(ctx, 'user.create')}
         canEdit={can(ctx, 'user.edit')}
+        canDelete={can(ctx, 'user.delete')}
         currentUserId={ctx.userId}
       />
     </div>
