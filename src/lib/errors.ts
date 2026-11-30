@@ -59,3 +59,24 @@ export class AppError extends Error {
     return HTTP_STATUS[this.code];
   }
 }
+
+/** Parses service input; schema failures become AppError VALIDATION with field errors. */
+export function parseInput<T>(
+  schema: {
+    safeParse: (
+      v: unknown,
+    ) =>
+      | { success: true; data: T }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  },
+  raw: unknown,
+): T {
+  const r = schema.safeParse(raw);
+  if (r.success) return r.data;
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of r.error.issues) {
+    const key = issue.path.map(String).join('.') || '_';
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  throw new AppError('VALIDATION', r.error.issues[0]?.message, fieldErrors);
+}

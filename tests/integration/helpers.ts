@@ -71,3 +71,38 @@ export async function makePeriod(db: DbClient) {
     },
   });
 }
+
+/** Builds an AuthContext for service/API tests from role permission codes. */
+export function ctxFor(
+  permissions: Iterable<string>,
+  extra: Partial<import('@/modules/rbac/policy').AuthContext> = {},
+): import('@/modules/rbac/policy').AuthContext {
+  return {
+    userId: '00000000-0000-7000-8000-000000000001',
+    username: 'tester',
+    displayName: 'Tester',
+    employeeId: null,
+    dataScope: 'ALL',
+    departmentIds: [],
+    permissions: new Set(permissions),
+    roleCodes: [],
+    mustChangePassword: false,
+    ...extra,
+  };
+}
+
+/** Ensures default roles/permissions exist (idempotent) and returns role ids by code. */
+export async function ensureRoles(db: DbClient): Promise<Record<string, string>> {
+  const { seedBase } = await import('../../prisma/seed-base');
+  await seedBase(db, { adminUsername: 'admin', adminPassword: 'Initial-Admin-123' });
+  const roles = await db.role.findMany({ select: { id: true, code: true } });
+  return Object.fromEntries(roles.map((r) => [r.code, r.id]));
+}
+
+/** A real user row to act as the audited actor, with the given permissions in its context. */
+export async function makeActor(db: DbClient, permissions: Iterable<string>) {
+  const user = await db.user.create({
+    data: { username: `actor.${next()}`, displayName: 'Actor', passwordHash: 'x' },
+  });
+  return ctxFor(permissions, { userId: user.id, username: user.username });
+}

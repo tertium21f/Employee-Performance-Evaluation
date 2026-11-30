@@ -106,3 +106,21 @@ describe('parseJson', () => {
     );
   });
 });
+
+describe('parseInput', () => {
+  it('returns parsed data', async () => {
+    const { parseInput } = await import('@/lib/errors');
+    expect(parseInput(z.object({ a: z.coerce.number() }), { a: '2' })).toEqual({ a: 2 });
+  });
+
+  it('throws AppError VALIDATION with field errors keyed by path', async () => {
+    const { parseInput } = await import('@/lib/errors');
+    try {
+      parseInput(z.object({ a: z.object({ b: z.string() }) }), { a: { b: 1 } });
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toMatchObject({ code: 'VALIDATION' });
+      expect((e as AppError).details).toHaveProperty(['a.b']);
+    }
+  });
+});
