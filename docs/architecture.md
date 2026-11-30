@@ -79,3 +79,16 @@ pnpm dev
 ```
 
 Quality gates (ทุก Module ต้องผ่าน): `pnpm typecheck && pnpm lint && pnpm test && pnpm build`
+
+## Local Development
+
+1. Postgres: ใช้ Postgres 16 ในเครื่อง หรือ Neon (เฉพาะช่วงพัฒนา, D-15) — ตั้ง `DATABASE_URL` (และ `DIRECT_URL` สำหรับ Neon)
+2. `pnpm install` (รัน `prisma generate` ให้อัตโนมัติ)
+3. `pnpm db:migrate` → `pnpm db:seed:base` → (ถ้าต้องการข้อมูลตัวอย่าง) `pnpm db:seed:demo`
+4. `pnpm dev` แล้วเปิด http://localhost:3000 — ตรวจสุขภาพระบบที่ `/api/health`
+
+Integration tests ต้องมี `DATABASE_URL_TEST` ที่ชื่อ database ลงท้าย `_test` (schema จะถูกสร้างใหม่ทุกครั้งที่รัน)
+
+## Docker (internal server)
+
+`docker compose up -d --build` — services `db` (ไม่เปิด port ออกนอก compose network) และ `app` (bind `127.0.0.1:3000`; Caddy HTTPS + backup จะเพิ่มใน M11) — app รัน `prisma migrate deploy` ทุกครั้งที่ start
