@@ -106,4 +106,17 @@ describe('verifyCredentials', () => {
       reason: 'RATE_LIMITED',
     });
   });
+
+  it('does not apply the IP limit when the client IP is unknown (no shared lockout)', async () => {
+    for (let i = 0; i < 20; i++) {
+      await verifyCredentials(db, {
+        username: `anon.${next()}`,
+        password: 'x-x-x-x-x-1',
+        ip: 'unknown',
+      });
+    }
+    const { username } = await makeLoginUser();
+    const r = await verifyCredentials(db, { username, password: PASSWORD, ip: 'unknown' });
+    expect(r.ok).toBe(true);
+  });
 });

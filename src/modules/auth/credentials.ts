@@ -28,9 +28,14 @@ export async function verifyCredentials(
   const ipKey = `ip:${input.ip}`;
   const since = new Date(now.getTime() - LOGIN_WINDOW_MINUTES * 60 * 1000);
 
+  // Without a trusted proxy header every client looks the same; an IP limit would then let
+  // anyone lock out everybody, so it only applies when the address is known.
+  const ipKnown = input.ip !== 'unknown';
   const [userFails, ipFails] = await Promise.all([
     db.loginAttempt.count({ where: { key: userKey, success: false, attemptedAt: { gt: since } } }),
-    db.loginAttempt.count({ where: { key: ipKey, success: false, attemptedAt: { gt: since } } }),
+    ipKnown
+      ? db.loginAttempt.count({ where: { key: ipKey, success: false, attemptedAt: { gt: since } } })
+      : Promise.resolve(0),
   ]);
   if (userFails >= MAX_FAILS_PER_USER || ipFails >= MAX_FAILS_PER_IP) {
     return { ok: false, reason: 'RATE_LIMITED' };
