@@ -225,4 +225,58 @@ describe('calculateScore', () => {
     expect(o.result.final).toBeNull();
     expect(o.result.finalRaw).toBeNull();
   });
+
+  it('section with N/A plus unanswered optional-exclude has no counted question and blocks', () => {
+    const t = pickerTemplate({ isRequired: false });
+    const answers = [na('a1'), na('a2'), ...sectionBAnswers];
+    const o = calculateScore(t, answers, opts);
+    expect(o.issues).toContainEqual({ code: 'SECTION_ALL_NA', sectionId: 'A' });
+  });
+
+  it('all-optional template with no answers can never be submittable without a score', () => {
+    const t = {
+      sections: [section('S', '100', [question('q', 'RATING', '100', { isRequired: false })])],
+    };
+    const o = calculateScore(t, [], opts);
+    expect(o.result.final).toBeNull();
+    expect(o.issues).toContainEqual({ code: 'SECTION_ALL_NA', sectionId: 'S' });
+  });
+
+  it('required text question cannot be skipped with isNa when N/A is not allowed', () => {
+    const t = pickerTemplate({}, [
+      section('C', '0', [question('c1', 'TEXT', '0', { allowNa: false })]),
+    ]);
+    const o = calculateScore(t, [{ questionId: 'c1', isNa: true }], opts);
+    expect(o.issues).toContainEqual({ code: 'NA_NOT_ALLOWED', sectionId: 'C', questionId: 'c1' });
+  });
+
+  it('text question marked N/A still needs a reason when configured', () => {
+    const t = pickerTemplate({}, [
+      section('C', '0', [question('c1', 'TEXT', '0', { requireNaReason: true })]),
+    ]);
+    const o = calculateScore(t, [{ questionId: 'c1', isNa: true }], opts);
+    expect(o.issues).toContainEqual({
+      code: 'NA_REASON_REQUIRED',
+      sectionId: 'C',
+      questionId: 'c1',
+    });
+  });
+
+  it('numeric answer with more than 4 decimal places is rejected, not rounded on storage', () => {
+    const answers: Answer[] = [
+      ...sectionBAnswers.filter((a) => a.questionId !== 'b6'),
+      { questionId: 'b6', numericValue: '7.12345' },
+    ];
+    const o = calculateScore(pickerTemplate(), answers, opts);
+    expect(o.issues).toContainEqual({ code: 'INVALID_ANSWER', sectionId: 'B', questionId: 'b6' });
+  });
+
+  it('numeric answer with exactly 4 decimal places is accepted', () => {
+    const answers: Answer[] = [
+      ...sectionBAnswers.filter((a) => a.questionId !== 'b6'),
+      { questionId: 'b6', numericValue: '7.1234' },
+    ];
+    const o = calculateScore(pickerTemplate(), answers, opts);
+    expect(o.issues.filter((i) => i.questionId === 'b6')).toEqual([]);
+  });
 });

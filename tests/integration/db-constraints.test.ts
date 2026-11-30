@@ -161,4 +161,37 @@ describe('database integrity guards', () => {
       db.templateSection.update({ where: { id: section.id }, data: { weight: 101 } }),
     ).rejects.toThrow(/weight_range/);
   });
+
+  it('a question cannot be moved out of a published version', async () => {
+    const published = await makeDraftTemplate(db);
+    const draft = await makeDraftTemplate(db);
+    await db.templateVersion.update({
+      where: { id: published.version.id },
+      data: { status: 'PUBLISHED' },
+    });
+    await expect(
+      db.templateQuestion.update({
+        where: { id: published.question.id },
+        data: { sectionId: draft.section.id },
+      }),
+    ).rejects.toThrow(/cannot move/);
+  });
+
+  it('an option cannot be moved out of a published version', async () => {
+    const published = await makeDraftTemplate(db);
+    const draft = await makeDraftTemplate(db);
+    const option = await db.templateQuestionOption.create({
+      data: { templateQuestionId: published.question.id, sortOrder: 1, valueLabel: '1', score: 20 },
+    });
+    await db.templateVersion.update({
+      where: { id: published.version.id },
+      data: { status: 'PUBLISHED' },
+    });
+    await expect(
+      db.templateQuestionOption.update({
+        where: { id: option.id },
+        data: { templateQuestionId: draft.question.id },
+      }),
+    ).rejects.toThrow(/cannot move/);
+  });
 });

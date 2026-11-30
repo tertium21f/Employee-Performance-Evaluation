@@ -186,7 +186,7 @@ export interface ScoreOutcome {
 - ลำดับต่อข้อ: TEXT → `NOT_SCORED` (เช็ค required/comment ได้) · `isNa` → ถ้า `!allowNa` issue `NA_NOT_ALLOWED` + status `INVALID`; ถ้า `requireNaReason` และ reason ว่าง → issue `NA_REASON_REQUIRED`; status `NA` · ไม่ได้ตอบ → required: issue `REQUIRED_UNANSWERED`, status `UNANSWERED_EXCLUDED`; optional: `UNANSWERED_EXCLUDED` หรือ `UNANSWERED_ZERO` (actual=0) ตาม policy · ค่าไม่ถูกต้อง → issue `INVALID_ANSWER`, status `INVALID` (ไม่นับ) · `requireComment` และไม่ได้ตอบ comment ในข้อที่ตอบแล้ว → `COMMENT_REQUIRED`
 - นับในตัวหาร: `COUNTED`, `UNANSWERED_ZERO`; `normalized = actual/max×100`
 - `effectiveWeight_i = w_i × 100 / Σw(นับ)`; `rawScore = Σ normalized_i × effectiveWeight_i / 100`
-- Section `scored` = มีคำถามที่ไม่ใช่ TEXT อย่างน้อย 1 ข้อ; ถ้า scored แต่ไม่มีข้อที่นับ → `rawScore=null` + issue `SECTION_ALL_NA` (U1) **เฉพาะเมื่อทุกข้อที่ไม่ใช่ TEXT มี status `NA`**; ถ้าเป็นเพราะไม่ได้ตอบ จะมี `REQUIRED_UNANSWERED` อยู่แล้ว
+- Section `scored` = มีคำถามที่ไม่ใช่ TEXT อย่างน้อย 1 ข้อ; ถ้า scored แต่ไม่มีข้อที่นับ → `rawScore=null` + issue `SECTION_ALL_NA` (U1) เว้นแต่ Section นั้นมี `REQUIRED_UNANSWERED` / `INVALID_ANSWER` / `NA_NOT_ALLOWED` อยู่แล้ว (แก้หลัง Final Review: ข้อ Optional+EXCLUDE ที่ไม่ได้ตอบไม่สร้าง issue จึงต้องตรวจ "ไม่มีข้อที่นับ" ไม่ใช่ "ทุกข้อเป็น NA")
 - Final: เฉลี่ยถ่วงน้ำหนักเฉพาะ Section ที่ `rawScore!==null` (renormalize เพื่อใช้ preview); ไม่มีเลย → `final=null`; `finalRaw` ความละเอียดเต็ม (ตัดเป็น string 10 ตำแหน่ง), `final = toFixedHalfUp(clamp(finalRaw,0,100), precision)`
 - Answer ที่ `questionId` ไม่อยู่ใน template → issue `UNKNOWN_QUESTION`
 - ค่าตัวเลขในผลลัพธ์ทั้งหมดเป็น string 4 ตำแหน่ง (`toFixedHalfUp(...,4)`) ยกเว้น `final`

@@ -4,6 +4,7 @@
  * Usage: pnpm db:seed:base  (reads INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD)
  */
 import 'dotenv/config';
+import { isMainModule } from '../scripts/is-main';
 import type { Prisma } from '@/generated/prisma/client';
 import { DEFAULT_GRADING_ITEMS } from '@/modules/grading';
 import { hashPassword } from '@/modules/auth/password';
@@ -111,7 +112,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url, process.argv[1])) {
   main().catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

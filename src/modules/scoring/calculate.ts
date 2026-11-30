@@ -38,7 +38,12 @@ function evaluateQuestion(
   if (!unanswered && !a?.isNa && q.requireComment && isBlank(a?.comment)) issue('COMMENT_REQUIRED');
 
   if (q.type === 'TEXT') {
-    if (unanswered && q.isRequired) issue('REQUIRED_UNANSWERED');
+    if (a?.isNa) {
+      if (!q.allowNa) issue('NA_NOT_ALLOWED');
+      else if (q.requireNaReason && isBlank(a.naReason)) issue('NA_REASON_REQUIRED');
+    } else if (unanswered && q.isRequired) {
+      issue('REQUIRED_UNANSWERED');
+    }
     return { q, status: 'NOT_SCORED', actual: null, max: null };
   }
   if (a?.isNa) {
@@ -92,10 +97,9 @@ export function calculateScore(
     const evaluated = s.questions.map((q) =>
       evaluateQuestion(q, byQuestion.get(q.id), s.id, issues),
     );
-    const scoredQuestions = evaluated.filter((e) => e.q.type !== 'TEXT');
     const counted = evaluated.filter(counts);
     const weightSum = counted.reduce((sum, e) => sum.plus(D(e.q.weight)), ZERO);
-    const scored = scoredQuestions.length > 0;
+    const scored = evaluated.some((e) => e.q.type !== 'TEXT');
 
     let raw: Decimal | null = null;
     const questions: QuestionResult[] = evaluated.map((e) => {
@@ -120,7 +124,16 @@ export function calculateScore(
       };
     });
 
-    if (scored && raw === null && scoredQuestions.every((e) => e.status === 'NA')) {
+    // A scored section with nothing counted must block submission (U1, Design §8.2) unless a
+    // more specific issue (required unanswered / invalid answer) already explains it.
+    const explained = issues.some(
+      (i) =>
+        i.sectionId === s.id &&
+        (i.code === 'REQUIRED_UNANSWERED' ||
+          i.code === 'INVALID_ANSWER' ||
+          i.code === 'NA_NOT_ALLOWED'),
+    );
+    if (scored && raw === null && !explained) {
       issues.push({ code: 'SECTION_ALL_NA', sectionId: s.id });
     }
     return { s, scored, raw: raw as Decimal | null, questions };

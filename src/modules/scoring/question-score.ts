@@ -1,6 +1,8 @@
 import { D, parseDecimalStrict, type Decimal } from './decimal';
 import type { Answer, ScoringQuestion } from './types';
 
+const MAX_NUMERIC_DP = 4;
+
 function maxOf(values: Decimal[]): Decimal | null {
   return values.reduce<Decimal | null>((m, v) => (m === null || v.gt(m) ? v : m), null);
 }
@@ -37,7 +39,10 @@ export function actualScoreOf(
     }
     case 'NUMERIC': {
       const value = parseDecimalStrict(a.numericValue ?? '');
-      if (!q.numeric || value === null) return { invalid: true };
+      // stored as Decimal(14,4): more precision would be silently rounded on save
+      if (!q.numeric || value === null || value.decimalPlaces() > MAX_NUMERIC_DP) {
+        return { invalid: true };
+      }
       if (value.lt(D(q.numeric.min)) || value.gt(D(q.numeric.max))) return { invalid: true };
       return { value };
     }

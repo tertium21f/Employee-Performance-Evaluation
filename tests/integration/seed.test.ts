@@ -75,12 +75,20 @@ describe('seedBase', () => {
 
 describe('seedDemo', () => {
   it('refuses to run in production', async () => {
-    await expect(seedDemo(db, { nodeEnv: 'production' })).rejects.toThrow(/production/);
+    await expect(seedDemo(db, { nodeEnv: 'production', allowDemo: true })).rejects.toThrow(
+      /production/,
+    );
+  });
+
+  it('refuses to run without explicit ALLOW_DEMO_SEED even when NODE_ENV is unset', async () => {
+    await expect(seedDemo(db, { nodeEnv: undefined, allowDemo: false })).rejects.toThrow(
+      /ALLOW_DEMO_SEED/,
+    );
   });
 
   it('creates departments, employees and demo users linked to roles', async () => {
-    await seedDemo(db, { nodeEnv: 'development' });
-    await seedDemo(db, { nodeEnv: 'development' });
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
     // other test files share this database, so count only demo-coded rows
     expect(await db.department.count({ where: { code: { in: ['WH', 'DL', 'OF', 'MG'] } } })).toBe(
       4,

@@ -1,9 +1,11 @@
 /**
- * Demo data for development and testing ONLY. Refuses to run when NODE_ENV=production.
+ * Demo data for development and testing ONLY. Refuses to run when NODE_ENV=production and
+ * unless ALLOW_DEMO_SEED=1 is set explicitly (demo users have a well-known password).
  * Demo login password for every demo user: Demo@12345 (requires base seed first).
- * Usage: pnpm db:seed:demo
+ * Usage: ALLOW_DEMO_SEED=1 pnpm db:seed:demo
  */
 import 'dotenv/config';
+import { isMainModule } from '../scripts/is-main';
 import { hashPassword } from '@/modules/auth/password';
 import { createPrismaClient, type DbClient } from '@/lib/prisma-client';
 
@@ -93,8 +95,13 @@ const DEMO_USERS = [
   },
 ] as const;
 
-export async function seedDemo(db: DbClient, opts: { nodeEnv: string | undefined }): Promise<void> {
+export async function seedDemo(
+  db: DbClient,
+  opts: { nodeEnv: string | undefined; allowDemo: boolean },
+): Promise<void> {
   if (opts.nodeEnv === 'production') throw new Error('Demo seed must never run in production');
+  if (!opts.allowDemo)
+    throw new Error('Set ALLOW_DEMO_SEED=1 to load demo data (development only)');
 
   const positionIds = new Map<string, { id: string; departmentId: string }>();
   for (const [i, d] of DEPARTMENTS.entries()) {
@@ -179,9 +186,9 @@ export async function seedDemo(db: DbClient, opts: { nodeEnv: string | undefined
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url, process.argv[1])) {
   const db = createPrismaClient();
-  seedDemo(db, { nodeEnv: process.env.NODE_ENV })
+  seedDemo(db, { nodeEnv: process.env.NODE_ENV, allowDemo: process.env.ALLOW_DEMO_SEED === '1' })
     .then(() => console.log('Demo seed complete'))
     .catch((e: unknown) => {
       console.error(e instanceof Error ? e.message : e);

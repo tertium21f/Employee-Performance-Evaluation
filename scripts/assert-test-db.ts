@@ -3,6 +3,7 @@
  * whose name ends with `_test`.
  */
 import 'dotenv/config';
+import { isMainModule } from './is-main';
 
 export function assertTestDatabaseUrl(url: string | undefined): string {
   if (!url) throw new Error('DATABASE_URL_TEST is not set');
@@ -13,7 +14,7 @@ export function assertTestDatabaseUrl(url: string | undefined): string {
   return url;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url, process.argv[1])) {
   try {
     assertTestDatabaseUrl(process.env.DATABASE_URL_TEST);
   } catch (e) {
