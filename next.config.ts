@@ -10,8 +10,6 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
-  cacheComponents: true,
-  partialPrefetching: true,
   serverExternalPackages: ['@node-rs/argon2'],
   turbopack: {
     rules: {
