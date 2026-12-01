@@ -115,6 +115,29 @@ describe('autoAssign', () => {
     });
   });
 
+  it('a supervisor account without evaluation permission is skipped with that reason; readiness agrees', async () => {
+    const { checkReadiness } = await import('@/modules/periods/readiness');
+    const w = await makeWorld(db, hr);
+    await db.userRole.deleteMany({ where: { userId: w.supervisor.id } });
+    await join(w.periodId, [w.staff[0]!.id]);
+    const r = await autoAssign(db, hr, w.periodId, {});
+    expect(r.skipped.map((s) => s.reason)).toEqual(['SUPERVISOR_NOT_EVALUATOR']);
+    const ready = await checkReadiness(db, w.periodId);
+    expect(ready.issues[0]!.message).toContain('ไม่มีสิทธิ์ประเมิน');
+  });
+
+  it('when the department approver is the evaluator, auto assigns without an approver (flagged by readiness)', async () => {
+    const w = await makeWorld(db, hr);
+    await setSelfApproval(false);
+    await db.department.update({
+      where: { id: w.dept.id },
+      data: { defaultApproverUserId: w.supervisor.id },
+    });
+    await join(w.periodId, [w.staff[0]!.id]);
+    expect((await autoAssign(db, hr, w.periodId, {})).created).toBe(1);
+    expect((await active(w.periodId, w.staff[0]!.id))!.approverUserId).toBeNull();
+  });
+
   it('picks the position rule over department and general rules; later rule changes keep the version (Review Focus 4)', async () => {
     const w = await makeWorld(db, hr);
     const [byDept, byPos] = [await makePublishedTemplate(db), await makePublishedTemplate(db)];

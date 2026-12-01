@@ -1,43 +1,15 @@
 import type { Prisma } from '@/generated/prisma/client';
 import type { DbClient } from '@/lib/prisma-client';
 import { proposeAssignments, SKIP_REASON_TEXT } from '@/modules/assignments/candidates';
-import { hasEvaluatorPermission } from '@/modules/assignments/service';
+import { hasEvaluatorPermission } from '@/modules/assignments/candidates';
 import { getSetting } from '@/modules/settings/service';
 
 type Tx = Prisma.TransactionClient;
 
-export type ReadinessCode =
-  | 'NO_PARTICIPANTS'
-  | 'NO_GRADING_SCALE'
-  | 'NOT_ASSIGNED'
-  | 'NO_APPROVER'
-  | 'EVALUATOR_INACTIVE'
-  | 'EVALUATOR_NO_PERMISSION'
-  | 'SELF_EVALUATION'
-  | 'SELF_APPROVAL'
-  | 'TEMPLATE_NOT_PUBLISHED'
-  | 'EMPLOYEE_NOT_ACTIVE';
+import type { ReadinessCode, ReadinessIssue } from './readiness-labels';
 
-export interface ReadinessIssue {
-  code: ReadinessCode;
-  employeeId?: string;
-  employeeCode?: string;
-  employeeName?: string;
-  message: string;
-}
-
-export const READINESS_GROUP_LABEL: Record<ReadinessCode, string> = {
-  NO_PARTICIPANTS: 'ยังไม่มีผู้เข้าร่วม',
-  NO_GRADING_SCALE: 'ไม่มีเกณฑ์เกรด',
-  NOT_ASSIGNED: 'ยังไม่มีผู้ประเมิน / Template',
-  NO_APPROVER: 'ไม่มีผู้อนุมัติ',
-  EVALUATOR_INACTIVE: 'ผู้ประเมินถูกปิดใช้งาน',
-  EVALUATOR_NO_PERMISSION: 'ผู้ประเมินไม่มีสิทธิ์ประเมิน',
-  SELF_EVALUATION: 'ประเมินตนเอง',
-  SELF_APPROVAL: 'ผู้ประเมินและผู้อนุมัติเป็นคนเดียวกัน',
-  TEMPLATE_NOT_PUBLISHED: 'Template ไม่ได้อยู่ในสถานะเผยแพร่',
-  EMPLOYEE_NOT_ACTIVE: 'พนักงานไม่ได้ ACTIVE',
-};
+export type { ReadinessCode, ReadinessIssue } from './readiness-labels';
+export { READINESS_GROUP_LABEL } from './readiness-labels';
 
 /** Everything that must be fixed before a period can open (Design §11 step 3, D-48). */
 export async function checkReadiness(db: DbClient | Tx, periodId: string) {

@@ -13,33 +13,22 @@ import { addParticipantsTx } from '@/modules/periods/setup';
 import type { AuthContext } from '@/modules/rbac/policy';
 import { SUPER_PERMISSION } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
-import { proposeAssignments, type SkipReason } from './candidates';
+import {
+  EVALUATOR_PERMISSION,
+  hasEvaluatorPermission,
+  proposeAssignments,
+  type SkipReason,
+} from './candidates';
 
 type Tx = Prisma.TransactionClient;
 type EvaluationStatusValue =
   'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'UNDER_REVIEW' | 'RETURNED' | 'APPROVED' | 'CANCELLED';
 
-export const EVALUATOR_PERMISSION = 'evaluation.edit';
+export { EVALUATOR_PERMISSION, hasEvaluatorPermission } from './candidates';
 
 /** Serialises assignment writes per period (auto-assign may be clicked twice). */
 export async function lockPeriod(tx: Tx, periodId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`period:${periodId}`}))`;
-}
-
-/** Users whose roles grant `evaluation.edit` (or system.all). */
-export async function hasEvaluatorPermission(db: DbClient | Tx, userId: string): Promise<boolean> {
-  return (
-    (await db.userRole.count({
-      where: {
-        userId,
-        role: {
-          permissions: {
-            some: { permission: { code: { in: [EVALUATOR_PERMISSION, SUPER_PERMISSION] } } },
-          },
-        },
-      },
-    })) > 0
-  );
 }
 
 export interface AssignmentDraft {

@@ -4,10 +4,16 @@ import { prisma } from '@/lib/db';
 import { formatThaiDate } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
 import { requirePageUser } from '@/modules/auth/session';
+import { listApproverOptions, listEvaluatorOptions } from '@/modules/assignments/service';
 import { getPeriod } from '@/modules/periods/periods';
+import { checkReadiness } from '@/modules/periods/readiness';
+import { listParticipants, listParticipantsQuery, listRules } from '@/modules/periods/setup';
 import { can } from '@/modules/rbac/policy';
 import { PeriodInfo } from './period-info';
+import { ParticipantsPanel } from './participants-panel';
 import { PeriodTabs } from './period-tabs';
+import { ReadinessPanel } from './readiness-panel';
+import { RulesEditor } from './rules-editor';
 import { PERIOD_TABS, type PeriodTab } from './tabs-config';
 
 export default async function PeriodPage({ params, searchParams }: PageProps<'/periods/[id]'>) {
@@ -21,7 +27,41 @@ export default async function PeriodPage({ params, searchParams }: PageProps<'/p
     if (e instanceof AppError && e.code === 'NOT_FOUND') notFound();
     throw e;
   });
-  const placeholder = <p className="text-sm text-muted-foreground">กำลังพัฒนา</p>;
+  const parsed = listParticipantsQuery.safeParse(sp);
+  const pq = parsed.success ? parsed.data : listParticipantsQuery.parse({});
+  const editable = period.status === 'DRAFT' || period.status === 'OPEN';
+  const [rules, participants, readiness, departments, positions, versions, evaluators, approvers] =
+    await Promise.all([
+      listRules(prisma, id),
+      listParticipants(prisma, ctx, id, pq),
+      checkReadiness(prisma, id),
+      prisma.department.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      prisma.position.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      prisma.templateVersion
+        .findMany({
+          where: { status: 'PUBLISHED' },
+          orderBy: [{ template: { code: 'asc' } }, { versionNo: 'desc' }],
+          select: { id: true, versionNo: true, template: { select: { code: true, name: true } } },
+        })
+        .then((rows) =>
+          rows.map((r) => ({
+            id: r.id,
+            versionNo: r.versionNo,
+            templateCode: r.template.code,
+            templateName: r.template.name,
+          })),
+        ),
+      listEvaluatorOptions(prisma),
+      listApproverOptions(prisma),
+    ]);
   return (
     <div className="grid min-w-0 gap-4">
       <div>
@@ -47,9 +87,52 @@ export default async function PeriodPage({ params, searchParams }: PageProps<'/p
               canDelete={can(ctx, 'period.delete')}
             />
           ),
-          rules: placeholder,
-          participants: placeholder,
-          readiness: placeholder,
+          rules: (
+            <RulesEditor
+              key={period.version}
+              periodId={id}
+              version={period.version}
+              rules={rules}
+              departments={departments}
+              positions={positions}
+              versions={versions}
+              editable={editable && can(ctx, 'period.edit')}
+            />
+          ),
+          participants: (
+            <ParticipantsPanel
+              periodId={id}
+              editable={editable}
+              perms={{
+                addParticipants: can(ctx, 'period.edit'),
+                assign: can(ctx, 'assignment.create'),
+                edit: can(ctx, 'assignment.edit'),
+                cancel: can(ctx, 'assignment.manage'),
+              }}
+              items={participants.items}
+              total={participants.total}
+              query={{
+                page: pq.page,
+                pageSize: pq.pageSize,
+                search: pq.search ?? '',
+                assigned: pq.assigned,
+              }}
+              departments={departments}
+              positions={positions}
+              versions={versions}
+              evaluators={evaluators}
+              approvers={approvers}
+            />
+          ),
+          readiness: (
+            <ReadinessPanel
+              periodId={id}
+              version={period.version}
+              status={period.status}
+              readiness={readiness}
+              canManage={can(ctx, 'period.manage')}
+            />
+          ),
         }}
       />
     </div>
