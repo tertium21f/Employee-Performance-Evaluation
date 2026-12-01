@@ -87,3 +87,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function assertUuid(id: string): void {
   if (!UUID.test(id)) throw new AppError('NOT_FOUND');
 }
+
+/** Prisma known-request errors carry a `code` such as P2002 (unique) or P2025 (not found). */
+export function isPrismaError(e: unknown, code: string): boolean {
+  return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
+}

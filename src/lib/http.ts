@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppError, type ErrorCode } from './errors';
+import { AppError, isPrismaError, type ErrorCode } from './errors';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -7,10 +7,6 @@ function body(code: ErrorCode, message: string, details?: unknown) {
   return details === undefined
     ? { error: { code, message } }
     : { error: { code, message, details } };
-}
-
-function isPrismaError(e: unknown, code: string): boolean {
-  return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
 }
 
 /** Converts any thrown value into a JSON error response. Never leaks internals (Spec §10). */
