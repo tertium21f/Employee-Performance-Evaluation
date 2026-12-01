@@ -28,6 +28,7 @@ COPY --from=build --chown=app:app /app/prisma ./prisma
 COPY --from=build --chown=app:app /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build --chown=app:app /app/node_modules ./node_modules
 COPY --chown=app:app docker/entrypoint.sh ./entrypoint.sh
+RUN mkdir -p /app/data/uploads && chown -R app:app /app/data
 USER app
 EXPOSE 3000
 HEALTHCHECK --interval=60s --timeout=5s --start-period=40s --retries=3 \

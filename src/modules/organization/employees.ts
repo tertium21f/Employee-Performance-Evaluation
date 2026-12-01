@@ -89,6 +89,8 @@ export interface EmployeeListItem {
   endDate: string | null;
   primarySupervisor: PersonRef | null;
   hasPhoto: boolean;
+  /** changes whenever the photo changes (cache busting); not a path */
+  photoKey: string | null;
   userId: string | null;
   version: number;
 }
@@ -146,6 +148,12 @@ function toDetail(e: Row): EmployeeDetail {
     endDate: e.endDate ? fromDateOnly(e.endDate) : null,
     primarySupervisor: primary ? ref(primary) : null,
     hasPhoto: !!e.profileImagePath,
+    photoKey: e.profileImagePath
+      ? (e.profileImagePath
+          .split('/')
+          .pop()
+          ?.replace(/\.webp$/, '') ?? null)
+      : null,
     userId: e.user?.id ?? null,
     version: e.version,
     remarks: e.remarks,
