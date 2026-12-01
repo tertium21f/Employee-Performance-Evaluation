@@ -21,6 +21,7 @@ export function SectionCard({
   sum,
   editable,
   canPick,
+  dragging,
   errors,
   dispatch,
   onAddQuestions,
@@ -31,6 +32,8 @@ export function SectionCard({
   sum: { questionSum: string; scored: boolean };
   editable: boolean;
   canPick: boolean;
+  /** what is being dragged: only matching targets accept drops (keeps keyboard dragging predictable) */
+  dragging: 'section' | 'question' | null;
   /** field errors of this section keyed by the path after `sections.{i}.` */
   errors: (path: string) => string | undefined;
   dispatch: (a: BuilderAction) => void;
@@ -39,12 +42,13 @@ export function SectionCard({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: s.key,
     data: { type: 'section' },
-    disabled: !editable,
+    disabled: { draggable: !editable, droppable: !editable || dragging === 'question' },
   });
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop:${s.key}`,
     data: { type: 'section-drop', sectionKey: s.key },
-    disabled: !editable,
+    // only an empty section needs a drop zone; otherwise questions are the targets
+    disabled: !editable || dragging !== 'question' || s.questions.length > 0,
   });
   const [confirmRemove, setConfirmRemove] = useState(false);
   const textOnly = s.questions.length > 0 && !sum.scored;
@@ -174,6 +178,7 @@ export function SectionCard({
               index={qi}
               count={s.questions.length}
               editable={editable}
+              dragging={dragging}
               error={(field) =>
                 errors(`questions.${qi}.${field}`) ??
                 (field === 'id' ? errors(`questions.${qi}`) : undefined)

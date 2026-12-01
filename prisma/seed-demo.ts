@@ -9,6 +9,10 @@ import { isMainModule } from '../scripts/is-main';
 import { hashPassword } from '@/modules/auth/password';
 import { SETTINGS_DEFAULTS } from '@/modules/settings/schemas';
 import { createPrismaClient, type DbClient } from '@/lib/prisma-client';
+import type { AuthContext } from '@/modules/rbac/policy';
+import { publishVersion } from '@/modules/templates/publish';
+import { createTemplate } from '@/modules/templates/templates';
+import { saveDraftContent } from '@/modules/templates/versions';
 
 const DEPARTMENTS = [
   {
@@ -245,6 +249,88 @@ export async function seedDemo(
     where: { defaultApproverUserId: null, code: { in: DEPARTMENTS.map((d) => d.code) } },
     data: { defaultApproverUserId: approver.id },
   });
+
+  await seedDemoTemplate(db);
+}
+
+/** Requirements §4.6 "แบบประเมินพนักงานจัดสินค้า" — Version 1 published through the real services. */
+async function seedDemoTemplate(db: DbClient) {
+  if (await db.evaluationTemplate.findUnique({ where: { code: 'DEMO-PICKER' } })) return;
+  const hr = await db.user.findUniqueOrThrow({ where: { username: 'hr.demo' } });
+  const actor: AuthContext = {
+    userId: hr.id,
+    username: hr.username,
+    displayName: hr.displayName,
+    employeeId: null,
+    dataScope: 'ALL',
+    departmentIds: [],
+    permissions: new Set(['template.view', 'template.create', 'template.edit', 'template.publish']),
+    roleCodes: ['HR_ADMIN'],
+    mustChangePassword: false,
+  };
+  const wh = await db.department.findUniqueOrThrow({ where: { code: 'WH' } });
+  const ids = new Map(
+    (
+      await db.question.findMany({
+        where: { code: { startsWith: 'DEMO-Q-' } },
+        select: { id: true, code: true },
+      })
+    ).map((q) => [q.code, q.id]),
+  );
+  const q = (
+    code: string,
+    weight: string,
+    o: { allowNa?: boolean; isRequired?: boolean } = {},
+  ) => ({
+    sourceQuestionId: ids.get(code)!,
+    weight,
+    isRequired: o.isRequired ?? true,
+    unansweredPolicy: 'EXCLUDE',
+    allowNa: o.allowNa ?? false,
+    requireNaReason: false,
+    requireComment: false,
+  });
+  const name = 'แบบประเมินพนักงานจัดสินค้า';
+  const { versionId } = await createTemplate(db, actor, {
+    code: 'DEMO-PICKER',
+    name,
+    description: 'ตัวอย่างตาม Requirements §4.6',
+    departmentIds: [wh.id],
+    positionIds: [],
+  });
+  const v = await saveDraftContent(db, actor, versionId, {
+    version: 1,
+    name,
+    description: 'ตัวอย่างตาม Requirements §4.6',
+    evaluatorInstructions: 'ประเมินจากพฤติกรรมและผลงานจริงตลอดช่วงการประเมิน',
+    sections: [
+      {
+        title: 'Common Competency',
+        weight: '30',
+        questions: ['DEMO-Q-RESP', 'DEMO-Q-TEAM', 'DEMO-Q-RULE', 'DEMO-Q-COMM'].map((c) =>
+          q(c, '25'),
+        ),
+      },
+      {
+        title: 'Functional Competency',
+        weight: '70',
+        questions: [
+          q('DEMO-Q-PICK-ACC', '20'),
+          q('DEMO-Q-PICK-SPD', '20'),
+          q('DEMO-Q-WMS', '15'),
+          q('DEMO-Q-FEFO', '15'),
+          q('DEMO-Q-LOT', '15', { allowNa: true }),
+          q('DEMO-Q-AREA', '15'),
+        ],
+      },
+      {
+        title: 'ข้อเสนอแนะ',
+        weight: '0',
+        questions: [q('DEMO-Q-NOTE', '0', { isRequired: false })],
+      },
+    ],
+  });
+  await publishVersion(db, actor, versionId, { version: v.version });
 }
 
 if (isMainModule(import.meta.url, process.argv[1])) {

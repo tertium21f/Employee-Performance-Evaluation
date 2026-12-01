@@ -125,4 +125,21 @@ describe('seedDemo', () => {
       );
     }
   });
+
+  it('creates the published demo picker template (Requirements §4.6) once', async () => {
+    const { getVersion } = await import('@/modules/templates/versions');
+    const { publishIssues } = await import('@/modules/templates/issues');
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    const t = await db.evaluationTemplate.findUniqueOrThrow({
+      where: { code: 'DEMO-PICKER' },
+      include: { versions: true, departments: { include: { department: true } } },
+    });
+    expect(t.departments.map((d) => d.department.code)).toEqual(['WH']);
+    expect(t.versions.map((v) => [v.versionNo, v.status])).toEqual([[1, 'PUBLISHED']]);
+    const v = await getVersion(db, t.versions[0]!.id);
+    expect(v.sections.map((s) => s.weight)).toEqual(['30', '70', '0']);
+    expect(v.sections.flatMap((s) => s.questions)).toHaveLength(11);
+    expect(publishIssues(v)).toEqual([]);
+  });
 });

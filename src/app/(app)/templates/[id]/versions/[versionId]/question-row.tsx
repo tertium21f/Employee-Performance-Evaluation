@@ -34,6 +34,7 @@ export function QuestionRow({
   index,
   count,
   editable,
+  dragging,
   error,
   dispatch,
 }: {
@@ -42,13 +43,14 @@ export function QuestionRow({
   index: number;
   count: number;
   editable: boolean;
+  dragging: 'section' | 'question' | null;
   error: (field: string) => string | undefined;
   dispatch: (a: BuilderAction) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: q.key,
     data: { type: 'question' },
-    disabled: !editable,
+    disabled: { draggable: !editable, droppable: !editable || dragging === 'section' },
   });
   const [showGuidance, setShowGuidance] = useState(!!q.guidance);
   const text = q.type === 'TEXT';

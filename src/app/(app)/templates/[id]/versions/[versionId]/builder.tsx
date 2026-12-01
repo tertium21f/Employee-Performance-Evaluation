@@ -87,6 +87,7 @@ export function Builder({
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
   const [showIssues, setShowIssues] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [dragging, setDragging] = useState<'section' | 'question' | null>(null);
   const [target, setTarget] = useState<string | null>(state.sections.at(-1)?.key ?? null);
 
   const dirty = JSON.stringify(toContentBody(state, v.version)) !== initial;
@@ -121,6 +122,7 @@ export function Builder({
   const sectionOf = (key: string) =>
     state.sections.findIndex((s) => s.key === key || s.questions.some((q) => q.key === key));
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(null);
     if (!over || active.id === over.id) return;
     const activeKey = String(active.id);
     const overKey = String(over.id);
@@ -361,7 +363,15 @@ export function Builder({
             </CardContent>
           </Card>
 
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={({ active }) =>
+              setDragging(active.data.current?.type === 'section' ? 'section' : 'question')
+            }
+            onDragCancel={() => setDragging(null)}
+            onDragEnd={onDragEnd}
+          >
             <SortableContext
               items={state.sections.map((s) => s.key)}
               strategy={verticalListSortingStrategy}
@@ -375,6 +385,7 @@ export function Builder({
                   sum={sums.sections[i]!}
                   editable={editable}
                   canPick={showPicker}
+                  dragging={dragging}
                   errors={(path) => err(`sections.${i}.${path}`)}
                   dispatch={dispatch}
                   onAddQuestions={() => openPicker(s.key)}
