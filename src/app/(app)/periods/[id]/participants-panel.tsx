@@ -43,6 +43,8 @@ import { AssignmentDialog, type AssignmentDialogMode, type UserOption } from './
 import type { VersionOption } from './rules-editor';
 
 const CANCELLABLE = ['PENDING', 'IN_PROGRESS', 'RETURNED'];
+/** after review starts the approver and evaluator are history (D-51) */
+const EDITABLE = ['PENDING', 'IN_PROGRESS', 'RETURNED', 'SUBMITTED'];
 interface Option {
   id: string;
   name: string;
@@ -266,7 +268,7 @@ export function ParticipantsPanel(props: {
                             มอบหมาย
                           </Button>
                         )}
-                        {a && perms.edit && (
+                        {a && perms.edit && EDITABLE.includes(a.evaluationStatus) && (
                           <Button
                             variant="ghost"
                             size="sm"

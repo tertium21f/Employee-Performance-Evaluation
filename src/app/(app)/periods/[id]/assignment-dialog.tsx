@@ -66,6 +66,8 @@ export function AssignmentDialog({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const templateLocked = !!current && current.evaluationStatus !== 'PENDING';
+  const evaluatorLocked =
+    !!current && !['PENDING', 'IN_PROGRESS', 'RETURNED'].includes(current.evaluationStatus);
   const evaluatorChanged = !!current && evaluatorUserId !== current.evaluatorUserId;
   // the current evaluator/approver may no longer be offered (deactivated or role changed): keep them listed
   const evaluatorOptions =
@@ -166,7 +168,7 @@ export function AssignmentDialog({
           )}
           <div className="grid gap-2">
             <Label>ผู้ประเมิน</Label>
-            <Select value={evaluatorUserId} onValueChange={setEvaluator}>
+            <Select value={evaluatorUserId} onValueChange={setEvaluator} disabled={evaluatorLocked}>
               <SelectTrigger aria-label="ผู้ประเมิน" className="w-full">
                 <SelectValue placeholder="เลือกผู้ประเมิน" />
               </SelectTrigger>
@@ -179,6 +181,9 @@ export function AssignmentDialog({
                 ))}
               </SelectContent>
             </Select>
+            {evaluatorLocked && (
+              <p className="text-xs text-muted-foreground">เปลี่ยนผู้ประเมินได้เฉพาะก่อนส่งแบบประเมิน</p>
+            )}
             {err('evaluatorUserId')}
           </div>
           <div className="grid gap-2">

@@ -204,6 +204,9 @@ describe('manual and bulk', () => {
       code: 'VALIDATION',
       details: { evaluatorUserId: expect.any(Array) },
     });
+    // a supervisor who may also approve (APPROVER role) — self-approval depends on the setting
+    const roles = await ensureRoles(db);
+    await db.userRole.create({ data: { userId: w.supervisor.id, roleId: roles.APPROVER! } });
     await setSelfApproval(false);
     const args = {
       periodId: w.periodId,
@@ -378,5 +381,98 @@ describe('lists', () => {
     const options = await listEvaluatorOptions(db);
     expect(options.map((o) => o.id)).toContain(a.supervisor.id);
     expect(options.map((o) => o.id)).not.toContain(a.approver.id);
+  });
+});
+
+describe('final review fixes — approvers', () => {
+  it('the approver cannot be the evaluated employee (I1)', async () => {
+    const { checkReadiness } = await import('@/modules/periods/readiness');
+    const w = await makeWorld(db, hr, { subordinates: 2 });
+    const own = await w.user('บัญชีของพนักงาน', 'APPROVER', w.staff[0]!.id);
+    await expect(
+      assignManual(db, hr, {
+        periodId: w.periodId,
+        employeeId: w.staff[0]!.id,
+        evaluatorUserId: w.supervisor.id,
+        approverUserId: own.id,
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION', details: { approverUserId: expect.any(Array) } });
+    // department default approver is the employee's own account → auto leaves it empty
+    await db.department.update({
+      where: { id: w.dept.id },
+      data: { defaultApproverUserId: own.id },
+    });
+    await join(w.periodId, [w.staff[0]!.id]);
+    expect((await autoAssign(db, hr, w.periodId, {})).created).toBe(1);
+    expect((await active(w.periodId, w.staff[0]!.id))!.approverUserId).toBeNull();
+    // an existing assignment that points at the employee's own account is flagged
+    const a = (await active(w.periodId, w.staff[0]!.id))!;
+    await db.evaluationAssignment.update({ where: { id: a.id }, data: { approverUserId: own.id } });
+    const r = await checkReadiness(db, w.periodId);
+    expect(r.issues.map((i) => i.code)).toContain('SELF_APPROVAL');
+  });
+
+  it('an inactive default approver: auto assigns without approver and readiness agrees (I2)', async () => {
+    const { checkReadiness } = await import('@/modules/periods/readiness');
+    const w = await makeWorld(db, hr);
+    await db.user.update({ where: { id: w.approver.id }, data: { isActive: false } });
+    await join(w.periodId, [w.staff[0]!.id]);
+    expect(await autoAssign(db, hr, w.periodId, {})).toMatchObject({ created: 1, skipped: [] });
+    expect((await active(w.periodId, w.staff[0]!.id))!.approverUserId).toBeNull();
+    expect((await checkReadiness(db, w.periodId)).issues.map((i) => i.code)).toEqual([
+      'NO_APPROVER',
+    ]);
+  });
+
+  it('an approver without evaluation.approve is refused, skipped by auto and flagged by readiness (I3)', async () => {
+    const { checkReadiness } = await import('@/modules/periods/readiness');
+    const w = await makeWorld(db, hr, { subordinates: 2 });
+    const notApprover = await w.user('หัวหน้าอีกคน', 'SUPERVISOR');
+    await expect(
+      assignManual(db, hr, {
+        periodId: w.periodId,
+        employeeId: w.staff[0]!.id,
+        evaluatorUserId: w.supervisor.id,
+        approverUserId: notApprover.id,
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION', details: { approverUserId: expect.any(Array) } });
+    await db.department.update({
+      where: { id: w.dept.id },
+      data: { defaultApproverUserId: notApprover.id },
+    });
+    await join(w.periodId, [w.staff[0]!.id]);
+    await autoAssign(db, hr, w.periodId, {});
+    const a = (await active(w.periodId, w.staff[0]!.id))!;
+    expect(a.approverUserId).toBeNull();
+    await db.evaluationAssignment.update({
+      where: { id: a.id },
+      data: { approverUserId: notApprover.id },
+    });
+    const r = await checkReadiness(db, w.periodId);
+    expect(r.issues).toEqual([
+      expect.objectContaining({
+        code: 'NO_APPROVER',
+        message: expect.stringContaining('ไม่มีสิทธิ์อนุมัติ'),
+      }),
+    ]);
+  });
+
+  it('the approver can change only before review starts (I6)', async () => {
+    const w = await makeWorld(db, hr);
+    const other = await w.user('ผู้อนุมัติใหม่', 'APPROVER');
+    const { id } = await assignManual(db, hr, {
+      periodId: w.periodId,
+      employeeId: w.staff[0]!.id,
+      evaluatorUserId: w.supervisor.id,
+    });
+    await db.evaluation.update({ where: { assignmentId: id }, data: { status: 'APPROVED' } });
+    await expect(
+      updateAssignment(db, hr, id, { version: 1, approverUserId: other.id }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await db.evaluation.update({ where: { assignmentId: id }, data: { status: 'SUBMITTED' } });
+    await updateAssignment(db, hr, id, { version: 1, approverUserId: other.id });
+    expect(
+      (await db.evaluation.findUniqueOrThrow({ where: { assignmentId: id } })).approverName,
+    ).toBe('ผู้อนุมัติใหม่');
   });
 });

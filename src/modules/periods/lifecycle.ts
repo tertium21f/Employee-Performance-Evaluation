@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { toDateOnly } from '@/lib/dates';
-import { AppError, parseInput } from '@/lib/errors';
+import { AppError, assertUuid, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import type { AuthContext } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
 import type { PeriodStatusValue } from './labels';
-import { assertPeriodEditable, getPeriod } from './periods';
-import { checkReadiness } from './readiness';
+import { assertPeriodEditable, getPeriod, lockPeriod } from './periods';
+import { checkReadiness, redactReadiness } from './readiness';
 import { dateOnly } from './schemas';
 
 type Tx = Prisma.TransactionClient;
@@ -39,13 +39,16 @@ const wrongState = (message: string) => new AppError('CONFLICT', message);
 export async function openPeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(versionInput, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const p = await getPeriod(tx, id);
     if (p.status !== 'DRAFT') throw wrongState('เปิดได้เฉพาะรอบที่ยังเป็นร่าง');
     if (p.version !== input.version) throw new AppError('VERSION_CONFLICT');
     const readiness = await checkReadiness(tx, id);
     if (!readiness.ready) {
+      const visible = await redactReadiness(tx, readiness, actor);
       throw new AppError('VALIDATION', `ยังเปิดรอบไม่ได้ — ต้องแก้ ${readiness.issues.length} รายการ`, {
-        issues: readiness.issues,
+        issues: visible.issues,
       } as unknown as Record<string, string[]>);
     }
     const scale = await tx.gradingScaleVersion.findFirstOrThrow({
@@ -77,6 +80,8 @@ export async function openPeriod(db: DbClient, actor: AuthContext, id: string, r
 export async function closePeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(versionInput, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const p = await getPeriod(tx, id);
     if (p.status !== 'OPEN') throw wrongState('ปิดได้เฉพาะรอบที่เปิดอยู่');
     await transition(tx, actor, id, input.version, 'OPEN', 'CLOSED');
@@ -92,6 +97,8 @@ export async function closePeriod(db: DbClient, actor: AuthContext, id: string, 
 export async function reopenPeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(reasonInput, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const p = await getPeriod(tx, id);
     if (p.status !== 'CLOSED') throw wrongState('เปิดกลับได้เฉพาะรอบที่ปิดแล้ว (รอบที่เก็บถาวรเปิดกลับไม่ได้)');
     await transition(tx, actor, id, input.version, 'CLOSED', 'OPEN');
@@ -108,6 +115,8 @@ export async function reopenPeriod(db: DbClient, actor: AuthContext, id: string,
 export async function archivePeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(versionInput, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const p = await getPeriod(tx, id);
     if (p.status !== 'CLOSED') throw wrongState('เก็บถาวรได้เฉพาะรอบที่ปิดแล้ว');
     await transition(tx, actor, id, input.version, 'CLOSED', 'ARCHIVED');
@@ -141,6 +150,8 @@ const invalid = (field: string, message: string): never => {
 export async function extendPeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(extendInput, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const p = await getPeriod(tx, id);
     assertPeriodEditable(p);
     if (p.status === 'DRAFT') throw wrongState('รอบร่างแก้วันที่ได้โดยตรง ไม่ต้องขยายกำหนดเวลา');

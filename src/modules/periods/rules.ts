@@ -13,10 +13,12 @@ export function resolveTemplateRule<R extends RuleLike>(
   rules: R[],
   employee: { departmentId: string; positionId: string },
 ): R | null {
+  const exact = rules.find(
+    (r) => r.positionId === employee.positionId && r.departmentId === employee.departmentId,
+  );
+  if (exact) return exact;
   const byPosition = rules.find(
-    (r) =>
-      r.positionId === employee.positionId &&
-      (r.departmentId === null || r.departmentId === employee.departmentId),
+    (r) => r.positionId === employee.positionId && r.departmentId === null,
   );
   if (byPosition) return byPosition;
   const byDepartment = rules.find(

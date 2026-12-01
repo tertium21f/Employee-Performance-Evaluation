@@ -9,7 +9,8 @@ export type ReadinessCode =
   | 'SELF_EVALUATION'
   | 'SELF_APPROVAL'
   | 'TEMPLATE_NOT_PUBLISHED'
-  | 'EMPLOYEE_NOT_ACTIVE';
+  | 'EMPLOYEE_NOT_ACTIVE'
+  | 'OUT_OF_SCOPE';
 
 export interface ReadinessIssue {
   code: ReadinessCode;
@@ -30,4 +31,5 @@ export const READINESS_GROUP_LABEL: Record<ReadinessCode, string> = {
   SELF_APPROVAL: 'ผู้ประเมินและผู้อนุมัติเป็นคนเดียวกัน',
   TEMPLATE_NOT_PUBLISHED: 'Template ไม่ได้อยู่ในสถานะเผยแพร่',
   EMPLOYEE_NOT_ACTIVE: 'พนักงานไม่ได้ ACTIVE',
+  OUT_OF_SCOPE: 'พนักงานนอกขอบเขตข้อมูลของคุณ',
 };

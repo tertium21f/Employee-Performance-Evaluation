@@ -18,6 +18,12 @@ export function PeriodTabs({
   const params = useSearchParams();
   // local state so the highlight moves at once; the URL follows for reloads and links
   const [current, setCurrent] = useState<PeriodTab>(tab);
+  // follow the URL when it changes from outside (e.g. a link to ?tab=readiness) without remounting
+  const [seen, setSeen] = useState(tab);
+  if (tab !== seen) {
+    setSeen(tab);
+    setCurrent(tab);
+  }
   return (
     <Tabs
       className="w-full min-w-0"

@@ -7,7 +7,7 @@ import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { TRANSITIONS } from '@/modules/evaluations/workflow';
 import { employeeScopeWhere } from '@/modules/organization/scope';
-import { assertPeriodEditable, getPeriod } from '@/modules/periods/periods';
+import { assertPeriodEditable, getPeriod, lockPeriod } from '@/modules/periods/periods';
 import { resolveTemplateRule } from '@/modules/periods/rules';
 import { addParticipantsTx } from '@/modules/periods/setup';
 import type { AuthContext } from '@/modules/rbac/policy';
@@ -15,6 +15,7 @@ import { SUPER_PERMISSION } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
 import {
   EVALUATOR_PERMISSION,
+  hasApproverPermission,
   hasEvaluatorPermission,
   proposeAssignments,
   type SkipReason,
@@ -24,12 +25,9 @@ type Tx = Prisma.TransactionClient;
 type EvaluationStatusValue =
   'PENDING' | 'IN_PROGRESS' | 'SUBMITTED' | 'UNDER_REVIEW' | 'RETURNED' | 'APPROVED' | 'CANCELLED';
 
-export { EVALUATOR_PERMISSION, hasEvaluatorPermission } from './candidates';
+export { EVALUATOR_PERMISSION, hasApproverPermission, hasEvaluatorPermission } from './candidates';
 
-/** Serialises assignment writes per period (auto-assign may be clicked twice). */
-export async function lockPeriod(tx: Tx, periodId: string): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`period:${periodId}`}))`;
-}
+export { lockPeriod } from '@/modules/periods/periods';
 
 export interface AssignmentDraft {
   periodId: string;
@@ -55,10 +53,21 @@ async function checkEvaluator(tx: Tx, evaluatorUserId: string, employeeId: strin
     invalid('evaluatorUserId', 'ผู้ใช้นี้ไม่มีสิทธิ์ประเมิน');
 }
 
-async function checkApprover(tx: Tx, approverUserId: string | null, evaluatorUserId: string) {
+async function checkApprover(
+  tx: Tx,
+  approverUserId: string | null,
+  evaluatorUserId: string,
+  employeeId: string,
+) {
   if (!approverUserId) return;
-  const u = await tx.user.findUnique({ where: { id: approverUserId }, select: { isActive: true } });
+  const u = await tx.user.findUnique({
+    where: { id: approverUserId },
+    select: { isActive: true, employeeId: true },
+  });
   if (!u || !u.isActive) invalid('approverUserId', 'ไม่พบผู้อนุมัติ หรือบัญชีถูกปิดใช้งาน');
+  if (u!.employeeId === employeeId) invalid('approverUserId', 'ผู้อนุมัติต้องไม่ใช่พนักงานคนเดียวกัน');
+  if (!(await hasApproverPermission(tx, approverUserId)))
+    invalid('approverUserId', 'ผู้ใช้นี้ไม่มีสิทธิ์อนุมัติ');
   if (
     approverUserId === evaluatorUserId &&
     !(await getSetting(tx as unknown as DbClient, 'workflow.allowSelfApproval'))
@@ -84,7 +93,7 @@ async function checkDraft(tx: Tx, actor: AuthContext, d: AssignmentDraft) {
   if (!e) throw new AppError('NOT_FOUND');
   if (e.status !== 'ACTIVE') invalid('employeeId', 'มอบหมายได้เฉพาะพนักงานที่มีสถานะ ACTIVE');
   await checkEvaluator(tx, d.evaluatorUserId, d.employeeId);
-  await checkApprover(tx, d.approverUserId, d.evaluatorUserId);
+  await checkApprover(tx, d.approverUserId, d.evaluatorUserId, d.employeeId);
   await checkTemplate(tx, d.templateVersionId);
   if (
     await tx.evaluationAssignment.count({
@@ -213,8 +222,8 @@ export async function autoAssign(db: DbClient, actor: AuthContext, periodId: str
   const input = parseInput(autoInput, raw);
   return db.$transaction(
     async (tx) => {
-      const period = await openPeriodFor(tx, periodId);
       await lockPeriod(tx, periodId);
+      const period = await openPeriodFor(tx, periodId);
       const scope = employeeScopeWhere(actor);
       const pending = await tx.periodParticipant.findMany({
         where: {
@@ -282,8 +291,8 @@ export async function assignManual(db: DbClient, actor: AuthContext, raw: unknow
   const input = parseInput(manualInput, raw);
   return db
     .$transaction(async (tx) => {
-      const period = await openPeriodFor(tx, input.periodId);
       await lockPeriod(tx, input.periodId);
+      const period = await openPeriodFor(tx, input.periodId);
       const defaults = await defaultsFor(tx, input.periodId, input.employeeId);
       const templateVersionId =
         input.templateVersionId ??
@@ -321,8 +330,8 @@ export async function assignBulk(db: DbClient, actor: AuthContext, raw: unknown)
   return db
     .$transaction(
       async (tx) => {
-        const period = await openPeriodFor(tx, input.periodId);
         await lockPeriod(tx, input.periodId);
+        const period = await openPeriodFor(tx, input.periodId);
         const drafts: AssignmentDraft[] = [];
         const errors: Record<string, string[]> = {};
         for (const employeeId of [...new Set(input.employeeIds)]) {
@@ -395,11 +404,19 @@ const updateInput = z.object({
 });
 
 const EVALUATOR_CHANGEABLE: EvaluationStatusValue[] = ['PENDING', 'IN_PROGRESS', 'RETURNED'];
+/** The approver may change until review starts (history must name who actually approved). */
+const APPROVER_CHANGEABLE: EvaluationStatusValue[] = [
+  'PENDING',
+  'IN_PROGRESS',
+  'RETURNED',
+  'SUBMITTED',
+];
 
 export async function updateAssignment(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(updateInput, raw);
   await db.$transaction(async (tx) => {
     const a = await loadAssignment(tx, id);
+    await lockPeriod(tx, a.periodId);
     await openPeriodFor(tx, a.periodId);
     await assertAssignmentInScope(tx, actor, a.employeeId);
     if (a.isCancelled) throw new AppError('CONFLICT', 'การมอบหมายนี้ถูกยกเลิกแล้ว');
@@ -423,7 +440,11 @@ export async function updateAssignment(db: DbClient, actor: AuthContext, id: str
         throw new AppError('CONFLICT', 'เปลี่ยน Template ได้เฉพาะก่อนเริ่มประเมิน');
       await checkTemplate(tx, next.templateVersionId);
     }
-    await checkApprover(tx, next.approverUserId, next.evaluatorUserId);
+    if (next.approverUserId !== a.approverUserId) {
+      if (!APPROVER_CHANGEABLE.includes(status))
+        throw new AppError('CONFLICT', 'เปลี่ยนผู้อนุมัติได้เฉพาะก่อนเริ่มตรวจ');
+      await checkApprover(tx, next.approverUserId, next.evaluatorUserId, a.employeeId);
+    }
     const updated = await tx.evaluationAssignment.updateMany({
       where: { id, version: input.version },
       data: { ...next, version: { increment: 1 }, updatedById: actor.userId },
@@ -468,6 +489,7 @@ export async function cancelAssignment(db: DbClient, actor: AuthContext, id: str
   const input = parseInput(cancelInput, raw);
   await db.$transaction(async (tx) => {
     const a = await loadAssignment(tx, id);
+    await lockPeriod(tx, a.periodId);
     await openPeriodFor(tx, a.periodId);
     await assertAssignmentInScope(tx, actor, a.employeeId);
     const status = (a.evaluation?.status ?? 'PENDING') as EvaluationStatusValue;

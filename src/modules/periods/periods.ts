@@ -90,6 +90,14 @@ const toDetail = (p: Row): PeriodDetail => ({
   updatedAt: p.updatedAt.toISOString(),
 });
 
+/**
+ * Serialises every write to one period (status changes, rules, participants, assignments) so a close
+ * cannot interleave with an assignment being created (final review I4).
+ */
+export async function lockPeriod(tx: Tx, periodId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`period:${periodId}`}))`;
+}
+
 /** Closed and archived periods are read-only everywhere in M7 (Requirements §4.7). */
 export function assertPeriodEditable(p: { status: string }): void {
   if (p.status === 'CLOSED' || p.status === 'ARCHIVED') {
@@ -177,6 +185,8 @@ const OPEN_EDITABLE = new Set(['version', 'name', 'description', 'scoreVisibleTo
 export async function updatePeriod(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(periodPatch, raw);
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const before = await getPeriod(tx, id);
     assertPeriodEditable(before);
     if (before.status === 'OPEN') {
@@ -220,6 +230,13 @@ export async function updatePeriod(db: DbClient, actor: AuthContext, id: string,
       },
     });
     if (updated.count === 0) throw new AppError('VERSION_CONFLICT');
+    // assignments copy the due date when created: keep them in step while the period is a draft (I5)
+    if (before.status === 'DRAFT' && fields.dueDate && fields.dueDate !== before.dueDate) {
+      await tx.evaluationAssignment.updateMany({
+        where: { periodId: id, isCancelled: false },
+        data: { dueDate: toDateOnly(fields.dueDate) },
+      });
+    }
     await writeAudit(tx, {
       userId: actor.userId,
       action: 'PERIOD_UPDATE',
@@ -233,6 +250,8 @@ export async function updatePeriod(db: DbClient, actor: AuthContext, id: string,
 
 export async function deletePeriod(db: DbClient, actor: AuthContext, id: string) {
   await db.$transaction(async (tx) => {
+    assertUuid(id);
+    await lockPeriod(tx, id);
     const before = await getPeriod(tx, id);
     if (before.status !== 'DRAFT') {
       throw new AppError('CONFLICT', 'ลบได้เฉพาะรอบที่ยังเป็นร่าง');

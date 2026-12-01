@@ -6,7 +6,7 @@ import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { employeeScopeWhere } from '@/modules/organization/scope';
 import type { AuthContext } from '@/modules/rbac/policy';
-import { assertPeriodEditable, getPeriod } from './periods';
+import { assertPeriodEditable, getPeriod, lockPeriod } from './periods';
 import { duplicateRuleKeys } from './rules';
 
 type Tx = Prisma.TransactionClient;
@@ -84,6 +84,8 @@ export async function replaceRules(
 ) {
   const input = parseInput(rulesInput, raw);
   return db.$transaction(async (tx) => {
+    assertUuid(periodId);
+    await lockPeriod(tx, periodId);
     const period = await getPeriod(tx, periodId);
     assertPeriodEditable(period);
     const dup = duplicateRuleKeys(input.rules);
@@ -297,6 +299,8 @@ export async function addParticipants(
 ) {
   const input = parseInput(addInput, raw);
   return db.$transaction(async (tx) => {
+    assertUuid(periodId);
+    await lockPeriod(tx, periodId);
     assertPeriodEditable(await getPeriod(tx, periodId));
     const scope = employeeScopeWhere(actor);
     const ids = new Set<string>();
@@ -343,6 +347,8 @@ export async function removeParticipant(
 ) {
   assertUuid(employeeId);
   await db.$transaction(async (tx) => {
+    assertUuid(periodId);
+    await lockPeriod(tx, periodId);
     assertPeriodEditable(await getPeriod(tx, periodId));
     const found = await tx.periodParticipant.findFirst({
       where: { periodId, employeeId, employee: employeeScopeWhere(actor) },

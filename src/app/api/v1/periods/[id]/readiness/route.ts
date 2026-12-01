@@ -5,8 +5,8 @@ import { checkReadiness } from '@/modules/periods/readiness';
 
 export const GET = withAuth<{ id: string }>(
   { permission: 'period.view' },
-  async (_r, _c, { id }) => {
+  async (_r, ctx, { id }) => {
     await getPeriod(prisma, id);
-    return Response.json({ data: await checkReadiness(prisma, id) });
+    return Response.json({ data: await checkReadiness(prisma, id, ctx) });
   },
 );

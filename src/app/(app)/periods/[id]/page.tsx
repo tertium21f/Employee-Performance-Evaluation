@@ -34,7 +34,7 @@ export default async function PeriodPage({ params, searchParams }: PageProps<'/p
     await Promise.all([
       listRules(prisma, id),
       listParticipants(prisma, ctx, id, pq),
-      checkReadiness(prisma, id),
+      checkReadiness(prisma, id, ctx),
       prisma.department.findMany({
         where: { isActive: true },
         select: { id: true, name: true },

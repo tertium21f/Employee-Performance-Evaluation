@@ -30,6 +30,17 @@ describe('resolveTemplateRule', () => {
     );
   });
 
+  it('an exact department+position rule beats a position-only rule regardless of order (final review I8)', () => {
+    const both = [rule('POS', null, 'PICKER'), rule('EXACT', 'WH', 'PICKER')];
+    expect(resolveTemplateRule(both, { departmentId: 'WH', positionId: 'PICKER' })?.id).toBe(
+      'EXACT',
+    );
+    expect(
+      resolveTemplateRule([...both].reverse(), { departmentId: 'WH', positionId: 'PICKER' })?.id,
+    ).toBe('EXACT');
+    expect(resolveTemplateRule(both, { departmentId: 'DL', positionId: 'PICKER' })?.id).toBe('POS');
+  });
+
   it('returns null when nothing matches and there is no general rule', () => {
     expect(
       resolveTemplateRule(rules.slice(1), { departmentId: 'DL', positionId: 'DRIVER' }),

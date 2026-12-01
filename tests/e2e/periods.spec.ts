@@ -46,8 +46,15 @@ test('HR sets up, opens, extends and closes a period', async ({ page }) => {
   await expect(page.getByTestId('auto-assign-result')).toContainText(/มอบหมายใหม่ \d+ คน/);
   await page.getByRole('button', { name: 'ตกลง' }).click();
 
+  // the info tab's shortcut lands on the readiness tab
+  await tab(page, 'ข้อมูลรอบ');
+  await page.getByRole('link', { name: 'ตรวจความพร้อมและเปิดรอบ' }).click();
+  await expect(page.getByRole('tab', { name: 'ตรวจความพร้อม' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
   // readiness blocks opening while DEMO-002 (supervisor account cannot evaluate) has no evaluator
-  await tab(page, 'ตรวจความพร้อม');
   await expect(page.getByTestId('readiness-group').first()).toContainText('DEMO-002');
   await expect(page.getByRole('button', { name: 'เปิดรอบประเมิน' })).toBeDisabled();
 

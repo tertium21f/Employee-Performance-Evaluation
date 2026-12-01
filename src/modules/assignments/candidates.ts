@@ -5,6 +5,23 @@ import { SUPER_PERMISSION } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
 
 export const EVALUATOR_PERMISSION = 'evaluation.edit';
+export const APPROVER_PERMISSION = 'evaluation.approve';
+
+/** Users whose roles grant `evaluation.approve` (or system.all). */
+export async function hasApproverPermission(db: DbClient | Tx, userId: string): Promise<boolean> {
+  return (
+    (await db.userRole.count({
+      where: {
+        userId,
+        role: {
+          permissions: {
+            some: { permission: { code: { in: [APPROVER_PERMISSION, SUPER_PERMISSION] } } },
+          },
+        },
+      },
+    })) > 0
+  );
+}
 
 /** Users whose roles grant `evaluation.edit` (or system.all). */
 export async function hasEvaluatorPermission(db: DbClient | Tx, userId: string): Promise<boolean> {
@@ -35,6 +52,24 @@ export interface Candidate {
   templateVersionId: string | null;
   approverUserId: string | null;
   skip: SkipReason | null;
+}
+
+/** The department's default approver if they may approve this evaluation, else null (D-03). */
+async function usableApprover(
+  db: DbClient | Tx,
+  approverId: string | null,
+  employeeId: string,
+  evaluatorId: string | null,
+  allowSelfApproval: boolean,
+): Promise<string | null> {
+  if (!approverId) return null;
+  const u = await db.user.findUnique({
+    where: { id: approverId },
+    select: { isActive: true, employeeId: true },
+  });
+  if (!u?.isActive || u.employeeId === employeeId) return null;
+  if (approverId === evaluatorId && !allowSelfApproval) return null;
+  return (await hasApproverPermission(db, approverId)) ? approverId : null;
 }
 
 /** Who auto-assign would choose for each employee, without writing anything. */
@@ -86,14 +121,20 @@ export async function proposeAssignments(
             : !rule
               ? 'NO_TEMPLATE_RULE'
               : null;
-    const approver = e.department.defaultApproverUserId;
+    const evaluatorId = usable ? user.id : null;
     out.push({
       employeeId: e.id,
       employeeCode: e.employeeCode,
-      evaluatorUserId: usable ? user.id : null,
+      evaluatorUserId: evaluatorId,
       templateVersionId: rule?.templateVersionId ?? null,
-      // the department approver cannot also approve their own evaluation: leave it empty for HR to fill (readiness flags it)
-      approverUserId: usable && approver === user.id && !allowSelfApproval ? null : approver,
+      // an unusable department approver is left empty for HR to fill — readiness flags NO_APPROVER/SELF_APPROVAL
+      approverUserId: await usableApprover(
+        db,
+        e.department.defaultApproverUserId,
+        e.id,
+        evaluatorId,
+        allowSelfApproval,
+      ),
       skip,
     });
   }

@@ -226,3 +226,63 @@ describe('lifecycle', () => {
     expect(audit.newValue).toMatchObject({ dueDate: '2026-12-22' });
   });
 });
+
+describe('final review fixes — periods', () => {
+  it('an assignment never lands in a period after it was closed (I4)', async () => {
+    const { assignManual } = await import('@/modules/assignments/service');
+    const w = await makeWorld(db, hr, { subordinates: 2 });
+    await addParticipants(db, hr, w.periodId, { employeeIds: [w.staff[0]!.id] });
+    await autoAssign(db, hr, w.periodId, {});
+    await openPeriod(db, hr, w.periodId, { version: await v(w.periodId) });
+    const ver = await v(w.periodId);
+    // hold the period lock so both writers queue behind it
+    const hold = db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`period:${w.periodId}`}))`;
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const [assign, close] = await Promise.allSettled([
+      assignManual(db, hr, {
+        periodId: w.periodId,
+        employeeId: w.staff[1]!.id,
+        evaluatorUserId: w.supervisor.id,
+      }),
+      closePeriod(db, hr, w.periodId, { version: ver }),
+    ]);
+    await hold;
+    expect(close.status).toBe('fulfilled');
+    if (assign.status === 'fulfilled') {
+      const created = await db.evaluationAssignment.findUniqueOrThrow({
+        where: { id: assign.value.id },
+      });
+      const closed = await db.auditLog.findFirstOrThrow({
+        where: { recordId: w.periodId, action: 'PERIOD_CLOSE' },
+      });
+      expect(created.createdAt.getTime()).toBeLessThanOrEqual(closed.createdAt.getTime());
+    } else {
+      expect(assign.reason).toMatchObject({ code: 'CONFLICT' });
+    }
+  });
+
+  it('changing the due date of a DRAFT period moves its assignments (I5)', async () => {
+    const w = await readyWorld();
+    await updatePeriod(db, hr, w.periodId, { version: await v(w.periodId), dueDate: '2026-12-05' });
+    const a = await db.evaluationAssignment.findFirstOrThrow({ where: { periodId: w.periodId } });
+    expect(a.dueDate.toISOString().slice(0, 10)).toBe('2026-12-05');
+  });
+
+  it('a department-scoped viewer does not see names outside their scope in readiness (I7)', async () => {
+    const w = await makeWorld(db, hr);
+    const noBoss = await w.employee('ไม่มีหัวหน้า');
+    await addParticipants(db, hr, w.periodId, { employeeIds: [noBoss.id] });
+    const scoped = {
+      ...hr,
+      dataScope: 'DEPARTMENTS' as const,
+      departmentIds: ['0190a0b0-0000-7000-8000-000000000999'],
+    };
+    const r = await checkReadiness(db, w.periodId, scoped);
+    expect(r.ready).toBe(false);
+    expect(JSON.stringify(r.issues)).not.toContain(noBoss.employeeCode);
+    expect(r.issues[0]!.message).toContain('นอกขอบเขต');
+  });
+});
