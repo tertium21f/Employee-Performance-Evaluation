@@ -52,7 +52,8 @@ describe('AutoSaver', () => {
     let inFlight = 0;
     let maxInFlight = 0;
     const releases: (() => void)[] = [];
-    const save = vi.fn(async (_p: number) => {
+    const save = vi.fn(async (payload: number) => {
+      void payload;
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
       await new Promise<void>((r) => releases.push(r));
