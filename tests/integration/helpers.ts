@@ -106,3 +106,93 @@ export async function makeActor(db: DbClient, permissions: Iterable<string>) {
   });
   return ctxFor(permissions, { userId: user.id, username: user.username });
 }
+
+export const uniqueCode = (p = 'X') =>
+  `${p}${next()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')}`.slice(0, 25);
+
+/** A RATING bank question (1–5 → 20/50/80/90/100) in its own category. */
+export async function makeBankQuestion(
+  db: DbClient,
+  o: { type?: 'RATING' | 'TEXT' | 'YES_NO'; isActive?: boolean; title?: string } = {},
+) {
+  const category = await db.questionCategory.create({
+    data: { code: uniqueCode('CAT'), name: 'Common Competency', sortOrder: 1 },
+  });
+  const type = o.type ?? 'RATING';
+  return db.question.create({
+    data: {
+      code: uniqueCode('Q'),
+      title: o.title ?? 'ความรับผิดชอบ',
+      categoryId: category.id,
+      type,
+      config: type === 'YES_NO' ? { yesScore: '100', noScore: '0' } : {},
+      isRequired: type !== 'TEXT',
+      isActive: o.isActive ?? true,
+      options:
+        type === 'RATING'
+          ? {
+              create: ['20', '50', '80', '90', '100'].map((score, i) => ({
+                sortOrder: i + 1,
+                valueLabel: String(i + 1),
+                description: `ระดับ ${i + 1}`,
+                score,
+              })),
+            }
+          : undefined,
+    },
+    include: { options: { orderBy: { sortOrder: 'asc' } }, category: true },
+  });
+}
+
+/** Template with Version 1 PUBLISHED: sections 40/60 with 1 and 2 rating questions from the bank. */
+export async function makePublishedTemplate(db: DbClient, o: { name?: string } = {}) {
+  const template = await db.evaluationTemplate.create({
+    data: { code: uniqueCode('T'), name: o.name ?? 'แบบประเมินพนักงานจัดสินค้า' },
+  });
+  const version = await db.templateVersion.create({
+    data: { templateId: template.id, versionNo: 1, name: template.name },
+  });
+  const layout = [
+    { title: 'Common', weight: 40, weights: [100] },
+    { title: 'Functional', weight: 60, weights: [50, 50] },
+  ];
+  const questions = [];
+  for (const [si, s] of layout.entries()) {
+    const section = await db.templateSection.create({
+      data: { templateVersionId: version.id, sortOrder: si + 1, title: s.title, weight: s.weight },
+    });
+    for (const [qi, w] of s.weights.entries()) {
+      const src = await makeBankQuestion(db);
+      questions.push(
+        await db.templateQuestion.create({
+          data: {
+            sectionId: section.id,
+            sortOrder: qi + 1,
+            sourceQuestionId: src.id,
+            sourceQuestionRevision: src.revision,
+            code: src.code,
+            title: src.title,
+            categoryName: src.category.name,
+            type: src.type,
+            weight: w,
+            options: {
+              create: src.options.map((op) => ({
+                sortOrder: op.sortOrder,
+                valueLabel: op.valueLabel,
+                description: op.description,
+                score: op.score,
+              })),
+            },
+          },
+        }),
+      );
+    }
+  }
+  const published = await db.templateVersion.update({
+    where: { id: version.id },
+    data: { status: 'PUBLISHED', publishedAt: new Date() },
+  });
+  return { template, version: published, questions };
+}
