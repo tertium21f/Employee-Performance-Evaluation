@@ -45,3 +45,27 @@ export async function makeOpenWorld(
     approverCtx,
   };
 }
+
+/** Saves every question of `id` at `level` (1–5) with a full summary, then submits it. */
+export async function fillAndSubmit(
+  db: DbClient,
+  w: Awaited<ReturnType<typeof makeOpenWorld>>,
+  id: string,
+  level = 5,
+) {
+  const { saveDraft } = await import('@/modules/evaluations/draft');
+  const { submitEvaluation } = await import('@/modules/evaluations/submit');
+  const e = await db.evaluation.findUniqueOrThrow({ where: { id }, include: { assignment: true } });
+  const qs = await db.templateQuestion.findMany({
+    where: { section: { templateVersionId: e.assignment.templateVersionId } },
+    orderBy: [{ section: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
+    include: { options: { orderBy: { sortOrder: 'asc' } } },
+  });
+  await saveDraft(db, w.supervisorCtx, id, {
+    version: e.version,
+    answers: qs.map((q) => ({ templateQuestionId: q.id, optionId: q.options[level - 1]!.id })),
+    summary: { strengths: 'ตรงต่อเวลา', improvements: 'การสื่อสาร', developmentPlan: 'อบรม WMS' },
+  });
+  await submitEvaluation(db, w.supervisorCtx, id, { version: e.version + 1 });
+  return qs;
+}

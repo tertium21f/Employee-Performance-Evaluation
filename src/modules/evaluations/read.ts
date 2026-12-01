@@ -201,6 +201,8 @@ export interface EvaluationForm {
   requiredSummary: { strengths: boolean; improvements: boolean; developmentPlan: boolean };
   lastSavedAt: string | null;
   submittedAt: string | null;
+  /** Why the document was last sent back, while the evaluator is still fixing it (M9). */
+  returnReason: string | null;
   scores: {
     final: string | null;
     gradeCode: string | null;
@@ -282,6 +284,16 @@ export function toAnswerDraft(a: LoadedEvaluation['answers'][number]): AnswerDra
   };
 }
 
+/** The reason of the latest Return/Reopen while the document waits for resubmission. */
+async function returnReasonOf(db: DbClient, e: LoadedEvaluation): Promise<string | null> {
+  if (e.status !== 'RETURNED' && e.status !== 'IN_PROGRESS') return null;
+  const last = await db.evaluationReview.findFirst({
+    where: { evaluationId: e.id },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  return last && last.action !== 'APPROVE' ? last.reason : null;
+}
+
 export async function getEvaluationForm(
   db: DbClient,
   ctx: AuthContext,
@@ -292,6 +304,7 @@ export async function getEvaluationForm(
   const scoreVisible = canSeeScores(ctx, e.assignment.period, e.assignment.evaluatorUserId);
   return {
     id: e.id,
+    returnReason: await returnReasonOf(db, e),
     version: e.version,
     status: e.status,
     editable: reason === null,
