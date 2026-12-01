@@ -211,7 +211,9 @@ describe('publishVersion', () => {
     });
     const after = await getVersion(db, version.id);
     const strip = (v: typeof before) =>
-      JSON.stringify(v.sections.map((s) => s.questions.map(({ currentRevision: _c, ...q }) => q)));
+      JSON.stringify(
+        v.sections.map((s) => s.questions.map((q) => ({ ...q, currentRevision: null }))),
+      );
     expect(strip(after)).toBe(strip(before));
     expect(after.sections[0]!.questions[0]!.currentRevision).toBe(2);
   });
