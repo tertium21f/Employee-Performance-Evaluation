@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Award,
   Building2,
   CalendarRange,
   ClipboardCheck,
@@ -54,6 +55,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   reportSummary: Gauge,
   users: Users,
   roles: KeyRound,
+  grading: Award,
   settings: Settings,
   audit: ScrollText,
 };

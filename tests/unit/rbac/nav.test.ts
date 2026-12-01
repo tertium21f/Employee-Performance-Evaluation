@@ -12,6 +12,7 @@ describe('visibleNav', () => {
   it('supervisor sees only dashboard, my evaluations and history', () => {
     const nav = visibleNav(role('SUPERVISOR'));
     expect(hrefs(nav)).toEqual(['/dashboard', '/my-evaluations', '/history']);
+    expect(hrefs(nav)).not.toContain('/admin/grading');
     expect(nav.map((s) => s.title)).not.toContain('Administration');
   });
 
@@ -26,6 +27,7 @@ describe('visibleNav', () => {
     const items = hrefs(visibleNav(role('HR_ADMIN')));
     expect(items).toContain('/employees');
     expect(items).toContain('/templates');
+    expect(items).toContain('/admin/grading');
     expect(items).not.toContain('/admin/users');
   });
 

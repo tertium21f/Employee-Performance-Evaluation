@@ -18,6 +18,7 @@ export type NavIconName =
   | 'users'
   | 'roles'
   | 'settings'
+  | 'grading'
   | 'audit';
 
 export interface NavItem {
@@ -122,6 +123,12 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/admin/roles',
         icon: 'roles',
         permission: 'role.view',
+      },
+      {
+        title: 'Grading Scale',
+        href: '/admin/grading',
+        icon: 'grading',
+        permission: 'grading.view',
       },
       {
         title: 'System Settings',

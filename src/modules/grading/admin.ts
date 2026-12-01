@@ -4,7 +4,8 @@ import { AppError, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import type { AuthContext } from '@/modules/rbac/policy';
-import { validateGradingScale, type GradeItem, type GradingIssueCode } from './grade';
+import { ISSUE_TEXT } from './describe';
+import { validateGradingScale, type GradeItem } from './grade';
 
 type Tx = Prisma.TransactionClient;
 
@@ -25,13 +26,7 @@ export interface GradingScaleView {
   history: GradingVersionView[];
 }
 
-export const ISSUE_TEXT: Record<GradingIssueCode, string> = {
-  EMPTY: 'ต้องมีอย่างน้อย 1 เกรด',
-  NOT_DESCENDING: 'คะแนนขั้นต่ำต้องเรียงจากมากไปน้อยและไม่ซ้อนกัน',
-  LOWEST_NOT_ZERO_INCLUSIVE: 'เกรดสุดท้ายต้องเริ่มที่ 0 (รวม 0)',
-  OUT_OF_RANGE: 'คะแนนต้องอยู่ระหว่าง 0–100',
-  DUPLICATE_CODE: 'รหัสเกรดซ้ำ',
-};
+export { ISSUE_TEXT };
 
 async function loadScale(db: DbClient | Tx, code: string): Promise<GradingScaleView> {
   const scale = await db.gradingScale.findUnique({
