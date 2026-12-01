@@ -72,6 +72,8 @@ export interface ParsedRowData {
 export interface ParsedRow {
   rowNumber: number;
   employeeCode: string;
+  /** values as typed in the file, for showing rows that failed validation */
+  display: { name: string; startDate: string };
   action: RowAction | null;
   data: ParsedRowData | null;
   errors: string[];
@@ -192,6 +194,7 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
     return {
       rowNumber: r.rowNumber,
       employeeCode,
+      display: { name: `${get('first_name')} ${get('last_name')}`.trim(), startDate: startRaw },
       action: employeeCode ? (existing ? 'UPDATE' : 'CREATE') : null,
       data,
       errors,
