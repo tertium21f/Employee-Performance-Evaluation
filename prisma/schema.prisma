@@ -268,12 +268,13 @@ model Employee {
   createdById      String?          @map("created_by") @db.Uuid
   updatedById      String?          @map("updated_by") @db.Uuid
 
-  department   Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  position     Position               @relation(fields: [positionId], references: [id], onDelete: Restrict)
-  user         User?
-  supervisors  EmployeeSupervisor[]   @relation("Subordinate")
-  subordinates EmployeeSupervisor[]   @relation("Supervisor")
-  assignments  EvaluationAssignment[]
+  department           Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position             Position               @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  user                 User?
+  supervisors          EmployeeSupervisor[]   @relation("Subordinate")
+  subordinates         EmployeeSupervisor[]   @relation("Supervisor")
+  assignments          EvaluationAssignment[]
+  periodParticipations PeriodParticipant[]
 
   @@index([departmentId])
   @@index([positionId])
@@ -609,10 +610,26 @@ model EvaluationPeriod {
   gradingScaleVersion GradingScaleVersion?   @relation(fields: [gradingScaleVersionId], references: [id], onDelete: Restrict)
   rules               PeriodTemplateRule[]
   assignments         EvaluationAssignment[]
+  participants        PeriodParticipant[]
 
   @@index([year])
   @@index([status])
   @@map("evaluation_periods")
+}
+
+/// Employees selected for a period, even before an evaluator/template could be assigned (D-47)
+model PeriodParticipant {
+  periodId   String   @map("period_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  addedAt    DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+  addedById  String?  @map("added_by") @db.Uuid
+
+  period   EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  employee Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@id([periodId, employeeId])
+  @@index([employeeId])
+  @@map("period_participants")
 }
 
 model PeriodTemplateRule {
