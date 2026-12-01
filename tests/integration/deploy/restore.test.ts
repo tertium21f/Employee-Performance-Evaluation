@@ -1,13 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { backup, pgEnv } from './scripts';
 
-const run = promisify(execFile);
 const RESTORE = resolve('deploy/restore/restore.sh');
 const suffix = Math.random().toString(36).slice(2, 8);
 const target = (n: string) => `epe_restore_${suffix}_${n}_test`;
