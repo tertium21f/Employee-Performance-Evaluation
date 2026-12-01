@@ -17,7 +17,7 @@ import {
 import { ArrowLeft, Eye, Loader2, Plus, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
+import { useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { VersionStatusBadge } from '@/components/version-status-badge';
+import { useUnsavedGuard } from '@/hooks/use-unsaved-guard';
 import { ApiError, apiFetch } from '@/lib/api-client';
 import { th } from '@/lib/i18n/th';
 import {
@@ -109,30 +110,7 @@ export function Builder({
       ? target
       : (state.sections.at(-1)?.key ?? null);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    // Next.js client navigation never fires beforeunload: confirm in-app link clicks too.
-    // Capture phase on document runs before <Link>'s handler, which skips default-prevented clicks.
-    const guardLinks = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-        return;
-      const a = (e.target as Element | null)?.closest('a[href]');
-      if (
-        !(a instanceof HTMLAnchorElement) ||
-        a.target === '_blank' ||
-        a.origin !== location.origin
-      )
-        return;
-      if (!window.confirm(UNSAVED)) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    document.addEventListener('click', guardLinks, true);
-    return () => {
-      window.removeEventListener('beforeunload', warn);
-      document.removeEventListener('click', guardLinks, true);
-    };
-  }, [dirty]);
+  useUnsavedGuard(dirty, UNSAVED);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),

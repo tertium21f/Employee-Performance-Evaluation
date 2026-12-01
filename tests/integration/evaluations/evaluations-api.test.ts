@@ -50,12 +50,10 @@ describe('evaluations API', () => {
     const questions = form.template.sections.flatMap(
       (s: { questions: { id: string; options: { id: string }[] }[] }) => s.questions,
     );
-    const half = questions
-      .slice(1)
-      .map((q: { id: string; options: { id: string }[] }) => ({
-        templateQuestionId: q.id,
-        optionId: q.options[4]!.id,
-      }));
+    const half = questions.slice(1).map((q: { id: string; options: { id: string }[] }) => ({
+      templateQuestionId: q.id,
+      optionId: q.options[4]!.id,
+    }));
     const summary = { strengths: 'a', improvements: 'b', developmentPlan: 'c' };
     const saved = await draft.PUT(req('PUT', { version: 1, answers: half, summary }), p(id));
     expect(saved.status).toBe(200);
