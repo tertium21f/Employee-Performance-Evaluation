@@ -147,3 +147,21 @@ export function compareValues(
   if (NUMERIC.includes(type)) return sign * new Decimal(String(a)).cmp(new Decimal(String(b)));
   return sign * String(a).localeCompare(String(b), 'th');
 }
+
+/** A stored score ("100", "92.5") shown at the configured precision ("100.00"). */
+export function fmtScore(v: string | null, precision: number): string | null {
+  return v === null ? null : round(new Decimal(v), precision);
+}
+
+/** a − b at the configured precision; null when either side is missing. */
+export function diff(a: string | null, b: string | null, precision: number): string | null {
+  return a === null || b === null ? null : round(new Decimal(a).minus(b), precision);
+}
+
+export function mean(values: string[]): string | null {
+  return values.length === 0
+    ? null
+    : Decimal.sum(...values.map((v) => new Decimal(v)))
+        .div(values.length)
+        .toString();
+}
