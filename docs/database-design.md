@@ -126,6 +126,8 @@ erDiagram
   scores: final_score_raw Decimal(9,4), final_score Decimal(7,4), grade_code, grade_label, grading_scale_version_id, score_breakdown jsonb, calculated_at
   workflow: started_at, last_saved_at, submitted_at, submit_count, approved_by?, approved_at?
 - `evaluation_answers`: id, evaluation_id, template_question_id, option_id?, numeric_value?, boolean_value?, text_value?, is_na, na_reason?, comment?, normalized_score?, effective_weight?, weighted_score? — unique (evaluation_id, template_question_id)
+  - ร่าง (M8): upsert/delete รายข้อ, คอลัมน์คะแนนว่างไว้; ตอนส่งเขียน normalized/effective/weighted จาก Scoring Engine
+- ตอนส่ง (M8, D-53): `evaluations` ถูก claim ด้วย `UPDATE ... WHERE id AND version AND status='IN_PROGRESS'` ก่อนเขียนอย่างอื่น (กันส่งซ้ำ); `evaluation_section_scores` สร้างเฉพาะ Section ที่คิดคะแนน; `final_score`/`grade_*`/`grading_scale_version_id` (ของรอบ)/`score_breakdown`; `evaluation_revisions` revision_no = max + 1, snapshot = { answers, summary, scores }
 - `evaluation_section_scores`: evaluation_id, template_section_id, raw_score, section_weight, weighted_score
 - `evaluation_revisions`: id, evaluation_id, revision_no, trigger (`SUBMIT|RETURN|REOPEN`), snapshot jsonb (answers + summary + scores), created_by/at
 - `evaluation_reviews`: id, evaluation_id, action (`APPROVE|RETURN|REOPEN`), reason?, actor_user_id, created_at

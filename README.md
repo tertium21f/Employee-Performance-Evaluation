@@ -6,6 +6,18 @@
 - Design: [`docs/superpowers/specs/2026-11-30-employee-performance-evaluation-design.md`](docs/superpowers/specs/2026-11-30-employee-performance-evaluation-design.md)
 - Architecture: [`docs/architecture.md`](docs/architecture.md) · API: [`docs/api-design.md`](docs/api-design.md) · Database: [`docs/database-design.md`](docs/database-design.md) · Decisions: [`docs/decisions.md`](docs/decisions.md)
 
+## Phase 1 (พร้อมใช้งาน)
+
+- **Organization:** แผนก, ตำแหน่ง, พนักงาน (รูป, สายบังคับบัญชา, นำเข้า Excel)
+- **Evaluation Setup:** หมวดหมู่คำถาม, Question Bank (5 ชนิด + N/A + Preview), Template Builder (Section/น้ำหนัก/ลากวาง/Version/Publish/Preview)
+- **Periods & Assignments:** รอบประเมิน, Template ตามแผนก/ตำแหน่ง, ผู้เข้าร่วม, Auto/Manual/Bulk Assign, ตรวจความพร้อม, Open/Close/Reopen/Extend
+- **Evaluation:** แบบประเมินของฉัน, ฟอร์มประเมิน (Mobile-first, Auto Save, ตรวจก่อนส่ง, ส่ง → คะแนน/เกรดคิดที่ Backend + Revision)
+- **Admin:** ผู้ใช้, Roles & Permissions, Data Scope, Audit Log (append-only)
+
+บัญชีตัวอย่าง (`db:seed:demo`, รหัสผ่าน `Demo@12345`): `hr.demo` (HR), `sup.warehouse` (หัวหน้าคลัง), `approver.demo` (ผู้อนุมัติ) — รอบตัวอย่าง `DEMO-2026` เป็นร่าง: นำ DEMO-002 ออก (หัวหน้าของเขาไม่มีสิทธิ์ประเมิน) แล้วเปิดรอบที่แท็บ "ตรวจความพร้อม"
+
+Phase 2 (ถัดไป): Review & Approval, Dashboard/Reports/Excel export, Audit UI, Production deployment + Backup
+
 ## Prerequisites
 
 - Node.js 22 (`.nvmrc`), pnpm 10
@@ -31,6 +43,7 @@ pnpm dev
 | `pnpm test`             | Unit tests (Scoring Engine, Grading, Workflow, Settings, …)         |
 | `pnpm test:integration` | Integration tests — ใช้ `DATABASE_URL_TEST` (ชื่อ DB ต้องลงท้าย `_test`) |
 | `pnpm build`            | Production build (Next.js standalone)                               |
+| `pnpm test:e2e`         | Playwright E2E — ใช้ `DATABASE_URL_E2E` (ชื่อ DB ต้องลงท้าย `_test`)     |
 | `pnpm db:deploy`        | Apply migrations (production)                                       |
 
 ## Deployment
