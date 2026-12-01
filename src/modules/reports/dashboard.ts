@@ -18,7 +18,13 @@ import {
   type ScoreStats,
   type StatusCounts,
 } from './aggregate';
-import { gradeOrderFor, loadFacts, loadFilterOptions, reportFilterSchema } from './facts';
+import {
+  gradeOrderFor,
+  loadFacts,
+  loadFilterOptions,
+  reportFilterSchema,
+  type FilterOptions,
+} from './facts';
 
 export const dashboardQuery = reportFilterSchema.extend({
   periodId: z
@@ -29,6 +35,7 @@ export const dashboardQuery = reportFilterSchema.extend({
 
 export interface DashboardData {
   periodId: string | null;
+  precision: number;
   basis: 'SCORED' | 'APPROVED';
   counts: StatusCounts;
   score: ScoreStats;
@@ -62,12 +69,13 @@ export async function getDashboard(
   db: DbClient,
   ctx: AuthContext,
   raw: unknown,
+  o: { options?: FilterOptions } = {},
 ): Promise<DashboardData> {
   const q = parseInput(dashboardQuery, raw);
   let periodId: string | null = q.periodId === 'all' ? null : (q.periodId ?? null);
   if (q.periodId === undefined) {
     // default: the viewer's latest open period, else their latest period
-    const { periods } = await loadFilterOptions(db, ctx);
+    const { periods } = o.options ?? (await loadFilterOptions(db, ctx));
     periodId = (periods.find((p) => p.status === 'OPEN') ?? periods[0])?.id ?? null;
   }
   const precision = await getSetting(db, 'scoring.decimalPrecision');
@@ -92,6 +100,7 @@ export async function getDashboard(
   }));
   return {
     periodId,
+    precision,
     basis: q.approvedOnly ? 'APPROVED' : 'SCORED',
     counts: countStatuses(facts, precision),
     score: statsOf(facts),

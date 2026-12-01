@@ -27,7 +27,12 @@ describe('loadFacts', () => {
     });
     await cancelAssignment(db, hr, assignment.id, { version: assignment.version, reason: 'ลาออก' });
 
-    const facts = await loadFacts(db, hr, { periodId: w.periodId, approvedOnly: false });
+    const facts = await loadFacts(
+      db,
+      hr,
+      { periodId: w.periodId, approvedOnly: false },
+      { sections: true },
+    );
     expect(facts.map((f) => f.id).sort()).toEqual([a, b].sort());
     const fa = facts.find((f) => f.id === a)!;
     expect(fa).toMatchObject({
@@ -110,7 +115,12 @@ describe('loadFacts', () => {
       gradeCode: null,
       sections: [],
     });
-    const [forHr] = await loadFacts(db, hr, { periodId: w.periodId, approvedOnly: false });
+    const [forHr] = await loadFacts(
+      db,
+      hr,
+      { periodId: w.periodId, approvedOnly: false },
+      { sections: true },
+    );
     expect(forHr!.finalScore).not.toBeNull();
   });
 

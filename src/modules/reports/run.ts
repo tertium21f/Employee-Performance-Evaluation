@@ -30,29 +30,35 @@ export async function runReport(
   ctx: AuthContext,
   type: string,
   raw: unknown,
-  o: { all?: boolean } = {},
+  o: { all?: boolean; lenientSort?: boolean } = {},
 ): Promise<ReportResult> {
   const def = getDefinition(type);
   const meta = REPORT_META[def.type];
   const q = parseInput(reportQuery, raw);
   const filters = { ...q, ...Object.fromEntries((meta.ignores ?? []).map((k) => [k, undefined])) };
-  const facts = await loadFacts(db, ctx, filters);
+  const facts = await loadFacts(db, ctx, filters, { sections: def.type === 'sections' });
+  const precision = await getSetting(db, 'scoring.decimalPrecision');
   const { columns, rows } = def.build({
     facts,
     filters,
-    precision: await getSetting(db, 'scoring.decimalPrecision'),
+    precision,
     gradeOrder: await gradeOrderFor(db, facts),
     today: bangkokDateOf(new Date()),
   });
 
-  const sort = q.sort ?? meta.defaultSort;
-  const dir = q.dir ?? (q.sort ? 'asc' : meta.defaultDir);
+  const sortable = (key: string | null | undefined) =>
+    columns.find((c) => c.key === key && c.sortable !== false);
+  // a column can vanish when filters change (trend periods, grade columns): pages fall back to the
+  // default order and keep every filter; the API still rejects it (final review I1)
+  if (q.sort && !sortable(q.sort) && !o.lenientSort)
+    throw new AppError('VALIDATION', undefined, { sort: ['เรียงตามคอลัมน์นี้ไม่ได้'] });
+  const requested = q.sort && sortable(q.sort) ? q.sort : undefined;
+  const sort = requested ?? meta.defaultSort;
+  const dir = (requested && q.dir) || (requested ? 'asc' : meta.defaultDir);
   let sorted = rows;
   if (sort) {
-    const col = columns.find((c) => c.key === sort && c.sortable !== false);
-    if (!col) {
-      if (q.sort) throw new AppError('VALIDATION', undefined, { sort: ['เรียงตามคอลัมน์นี้ไม่ได้'] });
-    } else {
+    const col = sortable(sort);
+    if (col) {
       sorted = rows
         .map((r, i) => ({ r, i }))
         .sort((a, b) => compareValues(a.r[sort], b.r[sort], dir, col.type) || a.i - b.i)
@@ -74,5 +80,6 @@ export async function runReport(
     dir,
     basis: q.approvedOnly ? 'APPROVED' : 'SCORED',
     scored: meta.scored,
+    precision,
   };
 }

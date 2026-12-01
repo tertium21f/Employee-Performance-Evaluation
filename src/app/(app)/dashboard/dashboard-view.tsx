@@ -12,8 +12,6 @@ import type { DashboardData } from '@/modules/reports/dashboard';
 import type { FilterOptions } from '@/modules/reports/facts';
 import { ProgressTable } from './progress-table';
 
-const fmt = (v: string | null) => (v === null ? '—' : Number(v).toFixed(2));
-
 function Kpi({
   id,
   label,
@@ -49,6 +47,8 @@ export function DashboardView({
   query: Record<string, string>;
   canApprove: boolean;
 }) {
+  // the server already rounded to scoring.decimalPrecision (D-63): show its string as-is
+  const fmt = (v: string | null) => (v === null ? '—' : v);
   const router = useRouter();
   const navigate = useListNavigation(usePathname(), { ...query }, router.push);
   const c = data.counts;

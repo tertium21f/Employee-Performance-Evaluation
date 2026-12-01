@@ -7,6 +7,12 @@ import { EVALUATION_STATUSES, type EvaluationStatus } from '@/modules/evaluation
 import type { AuthContext } from '@/modules/rbac/policy';
 import type { ReportFact } from './types';
 
+type SectionRow = {
+  templateSectionId: string;
+  rawScore: { toString(): string } | null;
+  templateSection: { title: string; sortOrder: number; weight: { toString(): string } };
+};
+
 export { SCORED_STATUSES, type FactSection, type ReportFact } from './types';
 
 const optionalUuid = z
@@ -42,12 +48,8 @@ export const reportFilterSchema = z.object({
 export type ReportFilters = z.infer<typeof reportFilterSchema>;
 
 /** Every report number starts here: one scoped query (Design §6.2), scores hidden per D-54. */
-export async function loadFacts(
-  db: DbClient,
-  ctx: AuthContext,
-  f: Partial<ReportFilters>,
-): Promise<ReportFact[]> {
-  const where: Prisma.EvaluationWhereInput = {
+function factsWhere(ctx: AuthContext, f: Partial<ReportFilters>): Prisma.EvaluationWhereInput {
+  return {
     AND: [
       evaluationScopeWhere(ctx),
       { status: f.status ?? { not: 'CANCELLED' } },
@@ -59,8 +61,20 @@ export async function loadFacts(
       f.evaluatorUserId ? { assignment: { evaluatorUserId: f.evaluatorUserId } } : {},
     ],
   };
+}
+
+/**
+ * Section scores are only loaded when asked (the Section report): every other view would pull
+ * one row per section per document for nothing (M10 final review I3).
+ */
+export async function loadFacts(
+  db: DbClient,
+  ctx: AuthContext,
+  f: Partial<ReportFilters>,
+  o: { sections?: boolean } = {},
+): Promise<ReportFact[]> {
   const rows = await db.evaluation.findMany({
-    where,
+    where: factsWhere(ctx, f),
     orderBy: [{ employeeCode: 'asc' }],
     include: {
       assignment: {
@@ -84,9 +98,15 @@ export async function loadFacts(
           },
         },
       },
-      sectionScores: {
-        include: { templateSection: { select: { title: true, sortOrder: true, weight: true } } },
-      },
+      ...(o.sections
+        ? {
+            sectionScores: {
+              include: {
+                templateSection: { select: { title: true, sortOrder: true, weight: true } },
+              },
+            },
+          }
+        : {}),
     },
   });
   return rows.map((r): ReportFact => {
@@ -122,17 +142,18 @@ export async function loadFacts(
       finalScore: visible ? (r.finalScore?.toString() ?? null) : null,
       gradeCode: visible ? r.gradeCode : null,
       gradeLabel: visible ? r.gradeLabel : null,
-      sections: visible
-        ? r.sectionScores
-            .map((s) => ({
-              sectionId: s.templateSectionId,
-              title: s.templateSection.title,
-              sortOrder: s.templateSection.sortOrder,
-              weight: s.templateSection.weight.toString(),
-              rawScore: s.rawScore?.toString() ?? null,
-            }))
-            .sort((x, y) => x.sortOrder - y.sortOrder)
-        : [],
+      sections:
+        visible && 'sectionScores' in r
+          ? (r.sectionScores as unknown as SectionRow[])
+              .map((s) => ({
+                sectionId: s.templateSectionId,
+                title: s.templateSection.title,
+                sortOrder: s.templateSection.sortOrder,
+                weight: s.templateSection.weight.toString(),
+                rawScore: s.rawScore?.toString() ?? null,
+              }))
+              .sort((x, y) => x.sortOrder - y.sortOrder)
+          : [],
       submittedAt: r.submittedAt?.toISOString() ?? null,
       approvedAt: r.approvedAt?.toISOString() ?? null,
     };
@@ -154,30 +175,41 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 
 /** Filter choices drawn from the viewer's own facts, so they never name anything out of scope. */
 export async function loadFilterOptions(db: DbClient, ctx: AuthContext): Promise<FilterOptions> {
-  const facts = await loadFacts(db, ctx, {});
-  const periods = distinct(
-    facts.map((f) => ({
-      id: f.periodId,
-      name: f.periodName,
-      year: f.periodYear,
-      status: f.periodStatus,
-      code: f.periodCode,
-    })),
-  )
+  // a light scoped query: options must not cost a full fact load of every past period (final review I3)
+  const rows = await db.evaluation.findMany({
+    where: factsWhere(ctx, {}),
+    select: {
+      departmentId: true,
+      departmentName: true,
+      positionId: true,
+      positionName: true,
+      evaluatorName: true,
+      assignment: {
+        select: {
+          evaluatorUserId: true,
+          period: { select: { id: true, code: true, name: true, year: true, status: true } },
+        },
+      },
+    },
+  });
+  const periods = distinct(rows.map((r) => r.assignment.period))
     .sort((a, b) => b.year - a.year || b.code.localeCompare(a.code))
-    .map((p) => ({ id: p.id, name: p.name, year: p.year, status: p.status }));
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      year: p.year,
+      status: p.status as ReportFact['periodStatus'],
+    }));
   return {
     periods,
-    departments: distinct(facts.map((f) => ({ id: f.departmentId, name: f.departmentName }))).sort(
+    departments: distinct(rows.map((r) => ({ id: r.departmentId, name: r.departmentName }))).sort(
       byName,
     ),
-    positions: distinct(facts.map((f) => ({ id: f.positionId, name: f.positionName }))).sort(
-      byName,
-    ),
-    evaluators: distinct(facts.map((f) => ({ id: f.evaluatorUserId, name: f.evaluatorName }))).sort(
-      byName,
-    ),
-    years: [...new Set(facts.map((f) => f.periodYear))].sort((a, b) => b - a),
+    positions: distinct(rows.map((r) => ({ id: r.positionId, name: r.positionName }))).sort(byName),
+    evaluators: distinct(
+      rows.map((r) => ({ id: r.assignment.evaluatorUserId, name: r.evaluatorName })),
+    ).sort(byName),
+    years: [...new Set(periods.map((p) => p.year))].sort((a, b) => b - a),
   };
 }
 

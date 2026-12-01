@@ -11,10 +11,8 @@ export default async function DashboardPage({ searchParams }: PageProps<'/dashbo
   const raw = searchParamsToObject(await searchParams);
   const parsed = dashboardQuery.safeParse(raw);
   const query = parsed.success ? raw : {};
-  const [data, options] = await Promise.all([
-    getDashboard(prisma, ctx, query),
-    loadFilterOptions(prisma, ctx),
-  ]);
+  const options = await loadFilterOptions(prisma, ctx);
+  const data = await getDashboard(prisma, ctx, query, { options });
   return (
     <div className="grid gap-6">
       <div>

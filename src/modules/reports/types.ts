@@ -88,6 +88,8 @@ export interface ReportResult {
   basis: 'SCORED' | 'APPROVED';
   /** true when the report has score statistics (the approved-only switch applies). */
   scored: boolean;
+  /** scoring.decimalPrecision the numbers were rounded to; the UI shows that many places. */
+  precision: number;
 }
 
 export const REPORT_META: Record<

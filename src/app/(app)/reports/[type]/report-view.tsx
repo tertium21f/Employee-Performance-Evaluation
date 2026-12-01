@@ -125,7 +125,7 @@ export function ReportView({
               result.rows.map((r, ri) => (
                 <tr key={String(r.id ?? ri)} className="border-t" data-testid="report-row">
                   {result.columns.map((c, i) => {
-                    const text = formatCell(r[c.key], c.type);
+                    const text = formatCell(r[c.key], c.type, result.precision);
                     return (
                       <td
                         key={c.key}
