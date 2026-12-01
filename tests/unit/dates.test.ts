@@ -52,3 +52,11 @@ describe('date-only round trip', () => {
     expect(fromDateOnly(toDateOnly('2024-02-29'))).toBe('2024-02-29');
   });
 });
+
+describe('bangkokDateOf', () => {
+  it('uses the Asia/Bangkok calendar day of an instant', async () => {
+    const { bangkokDateOf } = await import('@/lib/dates');
+    expect(bangkokDateOf(new Date('2024-01-14T18:30:00Z'))).toBe('2024-01-15');
+    expect(bangkokDateOf(new Date('2024-01-14T16:59:59Z'))).toBe('2024-01-14');
+  });
+});

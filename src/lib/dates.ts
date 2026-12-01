@@ -51,3 +51,15 @@ export function formatThaiDate(value: Date | string | null | undefined): string 
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${Number(y) + 543}`;
 }
+
+const BANGKOK_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Bangkok',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Calendar day (`YYYY-MM-DD`) of a timestamp as seen in Asia/Bangkok (spec §7: display in Bangkok time). */
+export function bangkokDateOf(instant: Date): string {
+  return BANGKOK_DAY.format(instant);
+}
