@@ -114,6 +114,9 @@ erDiagram
   - Override Template รายคนทำได้เฉพาะตอน evaluation ยังเป็น PENDING
   - Partial unique `(period_id, employee_id) WHERE evaluator_type='PRIMARY' AND NOT is_cancelled` → กัน Duplicate ใน v1; ถ้าเปลี่ยนเป็น Multiple Evaluators แค่ปรับ Index นี้
   - Check: evaluator ต้องไม่ใช่ตัวพนักงานเอง (ตรวจผ่าน users.employee_id ใน Service)
+- `period_participants` (M7, D-47): period_id + employee_id (PK คู่), added_at, added_by — FK period cascade, employee restrict
+- การสร้าง Assignment ทุกทาง (`createAssignmentTx`) สร้าง `evaluations` (PENDING + snapshot ชื่อพนักงาน/แผนก/ตำแหน่ง/ผู้ประเมิน/ผู้อนุมัติ/Template) และ `evaluation_status_history` (null → PENDING) ใน transaction เดียวกัน; Auto Assign serialise ต่อรอบด้วย `pg_advisory_xact_lock(hashtext('period:<id>'))`
+- เปิดรอบตั้ง `grading_scale_version_id` (เวอร์ชันล่าสุดของ scale `DEFAULT`) และ `score_visible_to_evaluator` (ถ้าว่างใช้ Setting)
 
 **Evaluations**
 
