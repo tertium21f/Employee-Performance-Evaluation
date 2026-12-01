@@ -62,7 +62,14 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AppSidebar({ sections }: { sections: NavSection[] }) {
+export function AppSidebar({
+  sections,
+  brand,
+}: {
+  sections: NavSection[];
+  /** company name and logo version from System Settings (§4.14); logo served by /api/v1/settings/logo */
+  brand?: { companyName: string; logoVersion: string | null };
+}) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -70,11 +77,25 @@ export function AppSidebar({ sections }: { sections: NavSection[] }) {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <Link href="/dashboard" className="flex items-center gap-2 px-2 py-1.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <FileClock className="size-4" />
-          </span>
-          <span className="truncate font-semibold group-data-[collapsible=icon]:hidden">
-            {th.app.shortName}
+          {brand?.logoVersion ? (
+            // eslint-disable-next-line @next/next/no-img-element -- served by an authenticated route handler
+            <img
+              src={`/api/v1/settings/logo?v=${encodeURIComponent(brand.logoVersion)}`}
+              alt={brand.companyName}
+              className="size-8 shrink-0 rounded-md object-contain"
+            />
+          ) : (
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <FileClock className="size-4" />
+            </span>
+          )}
+          <span className="grid min-w-0 group-data-[collapsible=icon]:hidden">
+            <span className="truncate font-semibold">{th.app.shortName}</span>
+            {brand?.companyName && (
+              <span className="truncate text-xs text-muted-foreground" data-testid="company-name">
+                {brand.companyName}
+              </span>
+            )}
           </span>
         </Link>
       </SidebarHeader>
