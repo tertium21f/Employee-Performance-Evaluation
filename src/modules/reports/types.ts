@@ -50,3 +50,5 @@ export interface ReportFact {
   submittedAt: string | null;
   approvedAt: string | null;
 }
+
+export type ColumnType = 'text' | 'number' | 'score' | 'percent' | 'date' | 'datetime' | 'status';

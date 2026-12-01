@@ -165,7 +165,7 @@ export async function loadFilterOptions(db: DbClient, ctx: AuthContext): Promise
     })),
   )
     .sort((a, b) => b.year - a.year || b.code.localeCompare(a.code))
-    .map(({ code: _code, ...p }) => p);
+    .map((p) => ({ id: p.id, name: p.name, year: p.year, status: p.status }));
   return {
     periods,
     departments: distinct(facts.map((f) => ({ id: f.departmentId, name: f.departmentName }))).sort(
