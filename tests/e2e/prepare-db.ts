@@ -10,7 +10,7 @@ import { seedDemo } from '../../prisma/seed-demo';
 import { assertTestDatabaseUrl } from '../../scripts/assert-test-db';
 import { createPrismaClient } from '../../src/lib/prisma-client';
 import { hashPassword } from '../../src/modules/auth/password';
-import { E2E_ADMIN, OTHER_SUPERVISOR } from './accounts';
+import { E2E_ADMIN, OTHER_APPROVER, OTHER_SUPERVISOR } from './accounts';
 
 async function main() {
   const url = assertTestDatabaseUrl(process.env.DATABASE_URL_E2E);
@@ -42,6 +42,15 @@ async function main() {
         displayName: 'หัวหน้าแผนกอื่น',
         passwordHash: await hashPassword(OTHER_SUPERVISOR.password),
         roles: { create: [{ roleId: supervisorRole.id }] },
+      },
+    });
+    const approverRole = await db.role.findUniqueOrThrow({ where: { code: 'APPROVER' } });
+    await db.user.create({
+      data: {
+        username: OTHER_APPROVER.username,
+        displayName: 'ผู้อนุมัติแผนกอื่น',
+        passwordHash: await hashPassword(OTHER_APPROVER.password),
+        roles: { create: [{ roleId: approverRole.id }] },
       },
     });
   } finally {
