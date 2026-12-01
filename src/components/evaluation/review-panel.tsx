@@ -29,8 +29,16 @@ import { Timeline } from './timeline';
 type Dialog = 'approve' | 'return' | 'reopen' | null;
 
 /** Read-only evaluation with its history, plus the review actions the viewer may take. */
-export function ReviewPanel({ detail }: { detail: ReviewDetail }) {
+export function ReviewPanel({
+  detail: full,
+  allowReview = true,
+}: {
+  detail: ReviewDetail;
+  /** false on the history page: only Reopen is offered there. */
+  allowReview?: boolean;
+}) {
   const router = useRouter();
+  const detail = allowReview ? full : { ...full, canReview: false };
   const { form } = detail;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [error, setError] = useState<string | null>(null);

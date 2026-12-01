@@ -1,6 +1,6 @@
 'use client';
 
-import { ListChecks, Lock, Save } from 'lucide-react';
+import { ListChecks, Lock, Save, Undo2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -284,6 +284,12 @@ export function EvaluationForm({
           ) : null
         }
       />
+      {form.returnReason && (
+        <Alert variant="destructive" data-testid="return-reason">
+          <Undo2 />
+          <AlertDescription>ถูกส่งกลับให้แก้ไข — เหตุผล: {form.returnReason}</AlertDescription>
+        </Alert>
+      )}
       {!editable && (
         <Alert>
           <Lock />
