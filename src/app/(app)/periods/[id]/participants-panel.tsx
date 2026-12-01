@@ -44,7 +44,7 @@ import type { VersionOption } from './rules-editor';
 
 const CANCELLABLE = ['PENDING', 'IN_PROGRESS', 'RETURNED'];
 /** after review starts the approver and evaluator are history (D-51) */
-const EDITABLE = ['PENDING', 'IN_PROGRESS', 'RETURNED', 'SUBMITTED'];
+const EDITABLE = ['PENDING', 'IN_PROGRESS', 'RETURNED', 'SUBMITTED', 'UNDER_REVIEW'];
 interface Option {
   id: string;
   name: string;

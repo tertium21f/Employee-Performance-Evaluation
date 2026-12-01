@@ -69,6 +69,10 @@ export function AssignmentDialog({
   const evaluatorLocked =
     !!current && !['PENDING', 'IN_PROGRESS', 'RETURNED'].includes(current.evaluationStatus);
   const evaluatorChanged = !!current && evaluatorUserId !== current.evaluatorUserId;
+  const reviewHandOver =
+    !!current &&
+    current.evaluationStatus === 'UNDER_REVIEW' &&
+    (approver === NONE ? null : approver) !== current.approverUserId;
   // the current evaluator/approver may no longer be offered (deactivated or role changed): keep them listed
   const evaluatorOptions =
     current && !evaluators.some((u) => u.id === current.evaluatorUserId)
@@ -232,8 +236,18 @@ export function AssignmentDialog({
           {mode.kind === 'edit' && (
             <div className="grid gap-2">
               <Label htmlFor="as-reason">
-                เหตุผล{evaluatorChanged ? ' (จำเป็นเมื่อเปลี่ยนผู้ประเมิน)' : ' (ไม่บังคับ)'}
+                เหตุผล
+                {evaluatorChanged
+                  ? ' (จำเป็นเมื่อเปลี่ยนผู้ประเมิน)'
+                  : reviewHandOver
+                    ? ' (จำเป็นเมื่อเปลี่ยนผู้อนุมัติระหว่างตรวจ)'
+                    : ' (ไม่บังคับ)'}
               </Label>
+              {reviewHandOver && (
+                <p className="text-xs text-muted-foreground">
+                  แบบประเมินจะกลับเป็น &quot;ส่งแล้ว&quot; ให้ผู้อนุมัติคนใหม่เริ่มตรวจ
+                </p>
+              )}
               <Textarea
                 id="as-reason"
                 rows={2}

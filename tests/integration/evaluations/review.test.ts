@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cancelAssignment } from '@/modules/assignments/service';
+import { cancelAssignment, updateAssignment } from '@/modules/assignments/service';
 import { saveDraft } from '@/modules/evaluations/draft';
 import {
   approveEvaluation,
@@ -308,5 +308,58 @@ describe('reopenEvaluation', () => {
     await expect(
       saveDraft(db, w.supervisorCtx, id, { version, answers: [], summary: SUMMARY }),
     ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+  });
+});
+
+describe('changing the approver during review (final review I1)', () => {
+  it('HR hands an UNDER_REVIEW document to another approver; it goes back to SUBMITTED for them', async () => {
+    const w = await makeOpenWorld(db, hr);
+    const id = await underReview(w);
+    const e = await db.evaluation.findUniqueOrThrow({ where: { id } });
+    const a = await db.evaluationAssignment.findUniqueOrThrow({ where: { id: e.assignmentId } });
+    const next = await w.user('ผู้อนุมัติใหม่', 'APPROVER');
+    await expect(
+      updateAssignment(db, hr, a.id, { version: a.version, approverUserId: next.id }),
+    ).rejects.toMatchObject({ code: 'VALIDATION', details: { reason: expect.any(Array) } });
+    await updateAssignment(db, hr, a.id, {
+      version: a.version,
+      approverUserId: next.id,
+      reason: 'ผู้อนุมัติเดิมลาออก',
+    });
+    const after = await db.evaluation.findUniqueOrThrow({ where: { id } });
+    expect(after.status).toBe('SUBMITTED');
+    expect(after.version).toBeGreaterThan(e.version);
+    const h = await db.evaluationStatusHistory.findFirstOrThrow({
+      where: { evaluationId: id, fromStatus: 'UNDER_REVIEW', toStatus: 'SUBMITTED' },
+    });
+    expect(h.reason).toBe('ผู้อนุมัติเดิมลาออก');
+
+    // the old approver is locked out, the new one can review
+    await expect(
+      approveEvaluation(db, w.approverCtx, id, { version: after.version }),
+    ).rejects.toMatchObject({ code: expect.stringMatching(/NOT_FOUND|FORBIDDEN/) });
+    const nextCtx = ctxFor(['evaluation.view', 'evaluation.approve'], {
+      userId: next.id,
+      dataScope: 'ASSIGNED',
+    });
+    const b = await beginReview(db, nextCtx, id);
+    expect(b.status).toBe('UNDER_REVIEW');
+    await approveEvaluation(db, nextCtx, id, { version: b.version });
+    expect((await db.evaluation.findUniqueOrThrow({ where: { id } })).approvedById).toBe(next.id);
+  });
+
+  it('the evaluator cannot be changed after approve (M7 lock)', async () => {
+    const w = await makeOpenWorld(db, hr);
+    const id = await approved(w);
+    const e = await db.evaluation.findUniqueOrThrow({ where: { id } });
+    const a = await db.evaluationAssignment.findUniqueOrThrow({ where: { id: e.assignmentId } });
+    const other = await w.user('หัวหน้าอื่น', 'SUPERVISOR');
+    await expect(
+      updateAssignment(db, hr, a.id, {
+        version: a.version,
+        evaluatorUserId: other.id,
+        reason: 'x',
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });

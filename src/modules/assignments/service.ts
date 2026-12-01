@@ -404,12 +404,16 @@ const updateInput = z.object({
 });
 
 const EVALUATOR_CHANGEABLE: EvaluationStatusValue[] = ['PENDING', 'IN_PROGRESS', 'RETURNED'];
-/** The approver may change until review starts (history must name who actually approved). */
+/**
+ * The approver may change until the result is approved. During review (M9 final review I1) the change
+ * needs a reason and sends the document back to SUBMITTED, so the new approver starts the review.
+ */
 const APPROVER_CHANGEABLE: EvaluationStatusValue[] = [
   'PENDING',
   'IN_PROGRESS',
   'RETURNED',
   'SUBMITTED',
+  'UNDER_REVIEW',
 ];
 
 export async function updateAssignment(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
@@ -442,7 +446,9 @@ export async function updateAssignment(db: DbClient, actor: AuthContext, id: str
     }
     if (next.approverUserId !== a.approverUserId) {
       if (!APPROVER_CHANGEABLE.includes(status))
-        throw new AppError('CONFLICT', 'เปลี่ยนผู้อนุมัติได้เฉพาะก่อนเริ่มตรวจ');
+        throw new AppError('CONFLICT', 'เปลี่ยนผู้อนุมัติได้เฉพาะก่อนอนุมัติ');
+      if (status === 'UNDER_REVIEW' && !input.reason)
+        invalid('reason', 'กรุณาระบุเหตุผลที่เปลี่ยนผู้อนุมัติระหว่างตรวจ');
       await checkApprover(tx, next.approverUserId, next.evaluatorUserId, a.employeeId);
     }
     const updated = await tx.evaluationAssignment.updateMany({
@@ -464,6 +470,25 @@ export async function updateAssignment(db: DbClient, actor: AuthContext, id: str
       });
       if (written.count === 0)
         throw new AppError('CONFLICT', 'สถานะแบบประเมินเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลใหม่');
+      if (next.approverUserId !== a.approverUserId) {
+        // a review in progress belongs to the old approver: hand it back as SUBMITTED
+        const handedBack = await tx.evaluation.updateMany({
+          where: { id: a.evaluation.id, status: 'UNDER_REVIEW' },
+          data: { status: 'SUBMITTED' },
+        });
+        if (handedBack.count > 0) {
+          if (!input.reason) invalid('reason', 'กรุณาระบุเหตุผลที่เปลี่ยนผู้อนุมัติระหว่างตรวจ');
+          await tx.evaluationStatusHistory.create({
+            data: {
+              evaluationId: a.evaluation.id,
+              fromStatus: 'UNDER_REVIEW',
+              toStatus: 'SUBMITTED',
+              actorUserId: actor.userId,
+              reason: input.reason,
+            },
+          });
+        }
+      }
     }
     await writeAudit(tx, {
       userId: actor.userId,
