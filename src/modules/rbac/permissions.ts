@@ -97,6 +97,7 @@ export const DEFAULT_ROLES: readonly RoleDef[] = [
       ...all('assignment'),
       'evaluation.view',
       'evaluation.export',
+      'evaluation.reopen', // D-57: HR reopens approved results (existing installs: add in Roles)
       ...all('report'),
     ],
   },
