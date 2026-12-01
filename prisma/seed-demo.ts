@@ -7,6 +7,7 @@
 import 'dotenv/config';
 import { isMainModule } from '../scripts/is-main';
 import { hashPassword } from '@/modules/auth/password';
+import { SETTINGS_DEFAULTS } from '@/modules/settings/schemas';
 import { createPrismaClient, type DbClient } from '@/lib/prisma-client';
 
 const DEPARTMENTS = [
@@ -70,6 +71,32 @@ const EMPLOYEES = [
   ['DEMO-011', 'กานดา', 'บัญชี', 'ดา', 'OF-ACC', 'DEMO-001'],
   ['DEMO-012', 'นภา', 'ธุรการ', 'ภา', 'OF-ADM', 'DEMO-001'],
 ] as const;
+
+const DEMO_QUESTIONS: {
+  code: string;
+  title: string;
+  type: 'RATING' | 'YES_NO' | 'TEXT';
+  functional?: boolean;
+  allowNa?: boolean;
+}[] = [
+  { code: 'DEMO-Q-RESP', title: 'ความรับผิดชอบ', type: 'RATING' },
+  { code: 'DEMO-Q-TEAM', title: 'การทำงานร่วมกับผู้อื่น', type: 'RATING' },
+  { code: 'DEMO-Q-RULE', title: 'การปฏิบัติตามกฎระเบียบ', type: 'RATING' },
+  { code: 'DEMO-Q-COMM', title: 'การสื่อสาร', type: 'RATING' },
+  { code: 'DEMO-Q-PICK-ACC', title: 'ความถูกต้องในการจัดสินค้า', type: 'RATING', functional: true },
+  { code: 'DEMO-Q-PICK-SPD', title: 'ความรวดเร็วในการทำงาน', type: 'RATING', functional: true },
+  { code: 'DEMO-Q-WMS', title: 'การใช้งาน WMS ได้ถูกต้อง', type: 'YES_NO', functional: true },
+  { code: 'DEMO-Q-FEFO', title: 'การปฏิบัติตาม FEFO', type: 'RATING', functional: true },
+  {
+    code: 'DEMO-Q-LOT',
+    title: 'การตรวจสอบ Lot และ Expiry Date',
+    type: 'RATING',
+    functional: true,
+    allowNa: true,
+  },
+  { code: 'DEMO-Q-AREA', title: 'การดูแลพื้นที่ทำงาน', type: 'RATING', functional: true },
+  { code: 'DEMO-Q-NOTE', title: 'ข้อเสนอแนะเพิ่มเติม', type: 'TEXT' },
+];
 
 const DEMO_USERS = [
   {
@@ -162,6 +189,40 @@ export async function seedDemo(
         },
       });
     }
+  }
+
+  // Demo question bank — Requirements §4.6 "แบบประเมินพนักงานจัดสินค้า"
+  const scale = SETTINGS_DEFAULTS['scoring.defaultRatingScale'];
+  const category = async (code: string) =>
+    (await db.questionCategory.findUniqueOrThrow({ where: { code } })).id;
+  const common = await category('COMMON_COMPETENCY');
+  const functional = await category('FUNCTIONAL_COMPETENCY');
+  const wh = await db.department.findUniqueOrThrow({ where: { code: 'WH' } });
+  for (const q of DEMO_QUESTIONS) {
+    if (await db.question.findUnique({ where: { code: q.code } })) continue;
+    await db.question.create({
+      data: {
+        code: q.code,
+        title: q.title,
+        categoryId: q.functional ? functional : common,
+        type: q.type,
+        config: q.type === 'YES_NO' ? { yesScore: '100', noScore: '0' } : {},
+        isRequired: q.type !== 'TEXT',
+        allowNa: q.allowNa ?? false,
+        options:
+          q.type === 'RATING'
+            ? {
+                create: scale.map((l, i) => ({
+                  sortOrder: i + 1,
+                  valueLabel: String(l.level),
+                  description: l.description,
+                  score: l.score,
+                })),
+              }
+            : undefined,
+        departments: q.functional ? { create: [{ departmentId: wh.id }] } : undefined,
+      },
+    });
   }
 
   const passwordHash = await hashPassword('Demo@12345');

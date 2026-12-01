@@ -105,4 +105,24 @@ describe('seedDemo', () => {
     });
     expect(primaries).toBeGreaterThan(0);
   });
+
+  it('creates the demo question bank (spec §4.6 picker example)', async () => {
+    const { validateQuestionDefinition } = await import('@/modules/scoring');
+    const { toScoringQuestion } = await import('@/modules/questions/mapping');
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    const questions = await db.question.findMany({
+      where: { code: { startsWith: 'DEMO-Q-' } },
+      include: { options: { orderBy: { sortOrder: 'asc' } } },
+    });
+    expect(questions).toHaveLength(11);
+    const rating = questions.filter((q) => q.type === 'RATING');
+    expect(rating.length).toBeGreaterThan(0);
+    for (const q of rating)
+      expect(q.options.map((o) => o.score.toString())).toEqual(['20', '50', '80', '90', '100']);
+    for (const q of questions) {
+      expect(validateQuestionDefinition(toScoringQuestion({ ...q, options: q.options }))).toEqual(
+        [],
+      );
+    }
+  });
 });
