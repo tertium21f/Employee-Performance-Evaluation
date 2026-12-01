@@ -97,6 +97,9 @@ erDiagram
 - `template_questions`: id, section_id, sort_order, source_question_id?, source_question_revision, code, title, description, guidance?, type, config jsonb, weight Decimal, is_required, unanswered_policy, allow_na, require_na_reason, require_comment, category_name (snapshot) — ค่าเริ่มต้นคัดลอกจาก Question และแก้ได้ใน Builder ขณะเป็น Draft
 - `template_question_options`: id, template_question_id, sort_order, value_label, description, score
 - Service ปฏิเสธการแก้ Version ที่ไม่ใช่ DRAFT และมี DB Trigger กันการแก้ section/question ของ Version ที่ PUBLISHED ซ้ำอีกชั้น
+- **Snapshot (M6):** ตอนเพิ่มคำถามจาก Bank คัดลอก code, title, description, `category_name`, type, config, options และเงื่อนไขลง `template_questions`/`template_question_options` พร้อม `source_question_id` + `source_question_revision`; การแก้คำถามใน Bank ภายหลังไม่กระทบ Template (Builder แสดงป้ายเมื่อ `questions.revision` > `source_question_revision` และกด "อัปเดตจาก Question Bank" ได้เฉพาะ Draft — D-43)
+- บันทึก Draft = ลบ Section ของ Draft (cascade) แล้วสร้างใหม่ตามลำดับ (D-44); Version ใหม่และ Duplicate คัดลอกเนื้อหาทั้งชุดจากเวอร์ชันล่าสุด
+- Publish ตั้ง `status`, `published_at`, `published_by` และ sync `evaluation_templates.name/description` จากเวอร์ชันที่ Publish; Weight Validation ใช้ `validateTemplate` ของ Scoring Engine ตัวเดียวกับฝั่ง Builder
 
 **Grading**
 
