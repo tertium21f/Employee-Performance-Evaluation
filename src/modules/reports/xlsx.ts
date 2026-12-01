@@ -8,7 +8,8 @@ export interface ExportMeta {
   filters: { label: string; value: string }[];
   generatedAt: Date;
   generatedBy: string;
-  basis: 'SCORED' | 'APPROVED';
+  /** omitted for exports without score statistics (e.g. the audit log). */
+  basis?: 'SCORED' | 'APPROVED';
   precision: number;
 }
 
@@ -88,12 +89,13 @@ export async function buildReportWorkbook(
   const info = wb.addWorksheet('เงื่อนไข');
   info.columns = [{ width: 22 }, { width: 60 }];
   info.addRow(['รายงาน', meta.title]).font = { bold: true };
-  info.addRow([
-    'ฐานคะแนน',
-    meta.basis === 'APPROVED'
-      ? 'คะแนนจากแบบประเมินที่อนุมัติแล้วเท่านั้น'
-      : 'คะแนนจากแบบประเมินที่ส่งแล้ว (รวมที่รออนุมัติ)',
-  ]);
+  if (meta.basis)
+    info.addRow([
+      'ฐานคะแนน',
+      meta.basis === 'APPROVED'
+        ? 'คะแนนจากแบบประเมินที่อนุมัติแล้วเท่านั้น'
+        : 'คะแนนจากแบบประเมินที่ส่งแล้ว (รวมที่รออนุมัติ)',
+    ]);
   for (const f of meta.filters) info.addRow([f.label, f.value]);
   info
     .addRow(['สร้างเมื่อ', new Date(meta.generatedAt.getTime() + BANGKOK_OFFSET_MS)])

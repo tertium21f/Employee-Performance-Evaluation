@@ -77,7 +77,6 @@ export async function exportAuditLogs(
         .map(([label, value]) => ({ label, value: String(value) })),
       generatedAt: now,
       generatedBy: ctx.displayName,
-      basis: 'SCORED',
       precision: 2,
     },
   );
