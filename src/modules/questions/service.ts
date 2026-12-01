@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
-import { CODE_MAX_LENGTH, codeSchema } from '@/lib/codes';
+import { codeSchema, nextCopyCode } from '@/lib/codes';
+import { assertFlags } from './flags';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
 import { optionalText, paginationSchema, activeFilter } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
@@ -203,32 +204,6 @@ export async function getQuestion(db: DbClient | Tx, id: string): Promise<Questi
   const q = await db.question.findUnique({ where: { id }, select });
   if (!q) throw new AppError('NOT_FOUND');
   return toDetail(q);
-}
-
-interface Flags {
-  type: QuestionTypeValue;
-  isRequired: boolean;
-  unansweredPolicy: 'EXCLUDE' | 'ZERO';
-  allowNa: boolean;
-  requireNaReason: boolean;
-  requireComment: boolean;
-}
-function assertFlags(f: Flags) {
-  if (f.requireComment && f.type === 'TEXT') {
-    throw new AppError('VALIDATION', 'คำถามแบบข้อความไม่มีช่องความคิดเห็นแยก จึงบังคับความคิดเห็นไม่ได้', {
-      requireComment: ['ใช้ไม่ได้กับคำถามแบบข้อความ'],
-    });
-  }
-  if (f.requireNaReason && !f.allowNa) {
-    throw new AppError('VALIDATION', 'ต้องเปิดตัวเลือก N/A ก่อนจึงจะบังคับให้ระบุเหตุผลได้', {
-      requireNaReason: ['ต้องเปิด N/A ก่อน'],
-    });
-  }
-  if (f.unansweredPolicy === 'ZERO' && (f.isRequired || f.type === 'TEXT')) {
-    throw new AppError('VALIDATION', '"นับเป็น 0 เมื่อไม่ตอบ" ใช้ได้เฉพาะคำถามที่ไม่บังคับและนับคะแนน', {
-      unansweredPolicy: ['ใช้ได้เฉพาะคำถามที่ไม่บังคับ'],
-    });
-  }
 }
 
 function parseDefinition(raw: unknown): QuestionDefinition {
@@ -454,22 +429,15 @@ export async function deleteQuestion(db: DbClient, actor: AuthContext, id: strin
   });
 }
 
-async function nextCopyCode(tx: Tx, code: string): Promise<string> {
-  for (let n = 1; n < 1000; n++) {
-    const suffix = n === 1 ? '-COPY' : `-COPY-${n}`;
-    const candidate = `${code.slice(0, CODE_MAX_LENGTH - suffix.length)}${suffix}`;
-    if (!(await tx.question.findUnique({ where: { code: candidate }, select: { id: true } })))
-      return candidate;
-  }
-  throw new AppError('CONFLICT', 'ไม่สามารถสร้างรหัสสำเนาได้');
-}
-
 const COPY_SUFFIX = ' (สำเนา)';
 
 export async function duplicateQuestion(db: DbClient, actor: AuthContext, id: string) {
   return db.$transaction(async (tx) => {
     const src = await getQuestion(tx, id);
-    const code = await nextCopyCode(tx, src.code);
+    const code = await nextCopyCode(
+      async (c) => !!(await tx.question.findUnique({ where: { code: c }, select: { id: true } })),
+      src.code,
+    );
     const q = await tx.question.create({
       data: {
         code,

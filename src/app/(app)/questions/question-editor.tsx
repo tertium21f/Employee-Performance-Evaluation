@@ -32,6 +32,7 @@ import {
   newKey,
   type DefinitionState,
 } from './definition-editor';
+import { normalizeFlags } from '@/modules/questions/flags';
 import { QuestionPreview } from './question-preview';
 
 interface Option {
@@ -93,19 +94,12 @@ export function QuestionEditor(props: EditorProps) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'toggle' | null>(null);
 
-  const normalize = (f: typeof flags, type: QuestionTypeValue) => {
-    const next = { ...f };
-    if (!next.allowNa) next.requireNaReason = false;
-    if (next.isRequired || type === 'TEXT') next.unansweredPolicy = 'EXCLUDE';
-    if (type === 'TEXT') next.requireComment = false;
-    return next;
-  };
   const changeType = (type: QuestionTypeValue) => {
     setDefinition({ type, ...defaultsFor(type, props.defaultScale) });
-    setFlags((f) => normalize(f, type));
+    setFlags((f) => normalizeFlags(f, type));
   };
   const setFlag = <K extends keyof typeof flags>(k: K, v: (typeof flags)[K]) =>
-    setFlags((f) => normalize({ ...f, [k]: v }, definition.type));
+    setFlags((f) => normalizeFlags({ ...f, [k]: v }, definition.type));
   const toggle = (list: string[], id: string, on: boolean) =>
     on ? [...list, id] : list.filter((x) => x !== id);
   const positions = departmentIds.length
