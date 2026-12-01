@@ -28,6 +28,14 @@ const ZERO = D('0');
 const HUNDRED = D('100');
 const inRange = (w: Decimal) => w.gt(ZERO) && w.lte(HUNDRED);
 
+/** Question-level scoring rules (options, scores, numeric range, max > 0). TEXT questions have none. */
+export function validateQuestionDefinition(q: ScoringQuestion): TemplateIssueCode[] {
+  if (q.type === 'TEXT') return [];
+  const codes: TemplateIssueCode[] = [];
+  validateQuestionConfig(q, (c) => codes.push(c));
+  return codes;
+}
+
 function validateQuestionConfig(q: ScoringQuestion, push: (code: TemplateIssueCode) => void) {
   if (q.type === 'RATING' || q.type === 'SINGLE_CHOICE') {
     const options = q.options ?? [];

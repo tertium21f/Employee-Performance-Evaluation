@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { codeSchema } from '@/lib/codes';
 import type { Prisma } from '@/generated/prisma/client';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
 import { optionalText, paginationSchema } from '@/lib/list-query';
@@ -8,13 +9,8 @@ import { can, SUPER_PERMISSION, type AuthContext } from '@/modules/rbac/policy';
 
 type Tx = Prisma.TransactionClient;
 
-export const orgCode = z
-  .string()
-  .trim()
-  .transform((v) => v.toUpperCase())
-  .pipe(
-    z.string().regex(/^[A-Z0-9][A-Z0-9_-]{0,29}$/, 'รหัสใช้ได้เฉพาะ A-Z, 0-9, - และ _ ไม่เกิน 30 ตัว'),
-  );
+/** @deprecated use codeSchema from '@/lib/codes' */
+export const orgCode = codeSchema;
 
 const departmentFields = {
   name: z.string().trim().min(1).max(200),

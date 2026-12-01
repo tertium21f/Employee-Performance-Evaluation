@@ -5,7 +5,7 @@ import { optionalText, paginationSchema } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { can, type AuthContext } from '@/modules/rbac/policy';
-import { orgCode } from './departments';
+import { codeSchema as orgCode } from '@/lib/codes';
 
 type Tx = Prisma.TransactionClient;
 
