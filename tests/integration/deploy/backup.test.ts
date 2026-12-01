@@ -23,7 +23,7 @@ export function pgEnv(url = process.env.DATABASE_URL!): Record<string, string> {
 export async function backup(env: Record<string, string | undefined>) {
   try {
     const r = await run('bash', [BACKUP], {
-      env: { PATH: process.env.PATH, ...env } as NodeJS.ProcessEnv,
+      env: { PATH: process.env.PATH, ...env } as unknown as NodeJS.ProcessEnv,
     });
     return { code: 0, out: r.stdout + r.stderr };
   } catch (e) {
