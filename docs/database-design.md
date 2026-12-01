@@ -85,6 +85,9 @@ erDiagram
 - `question_options`: id, question_id, sort_order, value_label (เช่น "3"), description, score Decimal
 - `question_departments`, `question_positions` (ใช้กรองหาคำถาม)
 - ลบได้เฉพาะคำถามที่ยังไม่เคยถูกใช้ใน template_questions; ไม่เช่นนั้นทำได้แค่ Inactive
+- `config` ตามชนิด: NUMERIC `{ "min": "0", "max": "10" }`, YES_NO `{ "yesScore": "100", "noScore": "0" }`, อื่นๆ `{}` (คะแนนเก็บเป็น string เพื่อคงความแม่นยำทศนิยม); ตรวจด้วย `questionDefinitionSchema` + `validateQuestionDefinition` ของ Scoring Engine
+- `question_options` ใช้เฉพาะ RATING / SINGLE_CHOICE (2–20 แถว, `sort_order` 1..n, label ไม่ซ้ำ); การแก้ไขแทนที่ทั้งชุด
+- `revision` เริ่มที่ 1 และเพิ่มเมื่อเนื้อหาที่มีผลต่อการประเมินเปลี่ยน (D-36); `template_questions.source_question_revision` บอกว่า Template คัดลอกมาจาก revision ใด
 
 **Templates**
 
