@@ -12,23 +12,45 @@ const P_PICK = '00000000-0000-7000-8000-0000000000p1'.replace('p', 'a');
 const P_DRV = '00000000-0000-7000-8000-0000000000b2';
 const P_ALL = '00000000-0000-7000-8000-0000000000c3';
 
+const D_OLD = '00000000-0000-7000-8000-0000000000d9';
+const P_OLD = '00000000-0000-7000-8000-0000000000e9';
+function emp(
+  id: string,
+  departmentId: string,
+  positionId: string,
+  status: 'ACTIVE' | 'INACTIVE' | 'RESIGNED',
+  endDate: string | null = null,
+) {
+  return {
+    id,
+    departmentId,
+    positionId,
+    inScope: true,
+    active: status === 'ACTIVE',
+    status,
+    endDate,
+  };
+}
+
 function lookups(over: Partial<ImportLookups> = {}): ImportLookups {
   return {
     departments: new Map([
       ['WH', { id: D_WH, active: true }],
       ['DL', { id: D_DL, active: true }],
-      ['OLD', { id: '00000000-0000-7000-8000-0000000000d9', active: false }],
+      ['OLD', { id: D_OLD, active: false }],
     ]),
     positions: new Map([
       ['WH-PICK', { id: P_PICK, departmentId: D_WH, active: true }],
       ['DL-DRV', { id: P_DRV, departmentId: D_DL, active: true }],
       ['CLERK', { id: P_ALL, departmentId: null, active: true }],
+      ['OLD-POS', { id: P_OLD, departmentId: D_OLD, active: false }],
     ]),
     employees: new Map([
-      ['BOSS', { id: 'e-boss', departmentId: D_WH, inScope: true, active: true }],
-      ['EXIST', { id: 'e-exist', departmentId: D_WH, inScope: true, active: true }],
-      ['HIDDEN', { id: 'e-hidden', departmentId: D_DL, inScope: false, active: true }],
-      ['GONE', { id: 'e-gone', departmentId: D_WH, inScope: true, active: false }],
+      ['BOSS', emp('e-boss', D_WH, P_PICK, 'ACTIVE')],
+      ['EXIST', emp('e-exist', D_WH, P_PICK, 'ACTIVE')],
+      ['HIDDEN', { ...emp('e-hidden', D_DL, P_DRV, 'ACTIVE'), inScope: false }],
+      ['GONE', emp('e-gone', D_WH, P_PICK, 'RESIGNED', '2024-06-30')],
+      ['LEFT', emp('e-left', D_OLD, P_OLD, 'RESIGNED', '2024-06-30')],
     ]),
     allowedDepartmentIds: 'ALL',
     supervisorOf: new Map(),
@@ -186,5 +208,65 @@ describe('parseEmployeeRows', () => {
     const [r] = parseEmployeeRows([row({ employee_code: 'EXIST' })], lookups());
     expect(r!.data!.primarySupervisorCode).toBeNull();
     expect(r!.errors).toEqual([]);
+  });
+
+  it('enforces the same length limits as the employee form', () => {
+    expect(errorsOf([row({ first_name: 'ก'.repeat(101) })])[0]!.join()).toMatch(/ยาวเกิน/);
+    expect(errorsOf([row({ nickname: 'ก'.repeat(51) })])[0]!.join()).toMatch(/ยาวเกิน/);
+    expect(errorsOf([row({ remarks: 'ก'.repeat(1001) })])[0]!.join()).toMatch(/ยาวเกิน/);
+    expect(errorsOf([row({ first_name: 'ก'.repeat(100), nickname: 'ข'.repeat(50) })])[0]).toEqual(
+      [],
+    );
+  });
+
+  it('never echoes a long raw value back in full', () => {
+    const errs = errorsOf([row({ start_date: 'x'.repeat(400) })])[0]!.join();
+    expect(errs.length).toBeLessThan(200);
+  });
+
+  describe('existing employees: blank optional cells keep current values', () => {
+    it('blank status/end date on a resigned employee keeps them (no silent reactivation)', () => {
+      const [r] = parseEmployeeRows([row({ employee_code: 'GONE' })], lookups());
+      expect(r!.errors).toEqual([]);
+      expect(r!.data).toMatchObject({
+        status: undefined,
+        endDate: undefined,
+        nickname: undefined,
+        remarks: undefined,
+      });
+    });
+
+    it('a new employee with a blank status is ACTIVE', () => {
+      expect(parseEmployeeRows([row({})], lookups())[0]!.data!.status).toBe('ACTIVE');
+    });
+
+    it('an existing employee may stay in a deactivated department while not ACTIVE', () => {
+      expect(
+        errorsOf([
+          row({ employee_code: 'LEFT', department_code: 'OLD', position_code: 'OLD-POS' }),
+        ])[0],
+      ).toEqual([]);
+      expect(
+        errorsOf([
+          row({
+            employee_code: 'LEFT',
+            department_code: 'OLD',
+            position_code: 'OLD-POS',
+            status: 'ACTIVE',
+          }),
+        ])[0]!.join(),
+      ).toMatch(/แผนก/);
+      expect(
+        errorsOf([
+          row({ employee_code: 'EXIST', department_code: 'OLD', position_code: 'OLD-POS' }),
+        ])[0]!.join(),
+      ).toMatch(/แผนก/);
+    });
+
+    it('merged values are validated: setting RESIGNED on an employee without an end date needs one', () => {
+      expect(errorsOf([row({ employee_code: 'EXIST', status: 'RESIGNED' })])[0]!.join()).toMatch(
+        /วันสิ้นสุด/,
+      );
+    });
   });
 });

@@ -16,6 +16,11 @@ export interface SupervisorLink {
   effectiveTo: string | null;
 }
 
+/** Serialises every reporting-line change (UI and import) so concurrent edits cannot form a cycle. */
+export async function lockReportingLines(tx: Tx): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('reporting-lines'))`;
+}
+
 /** True if making `supervisorId` the primary supervisor of `employeeId` would close a loop. */
 export async function wouldCreateCycle(
   tx: Tx,
@@ -61,6 +66,7 @@ export async function applyPrimarySupervisor(
   employeeId: string,
   supervisorId: string | null,
   reason?: string,
+  opts: { previousSupervisorId?: string | null } = {},
 ): Promise<boolean> {
   const current = await tx.employeeSupervisor.findFirst({
     where: { employeeId, isPrimary: true, effectiveTo: null },
@@ -78,6 +84,16 @@ export async function applyPrimarySupervisor(
   if (current)
     await tx.employeeSupervisor.update({ where: { id: current.id }, data: { effectiveTo: now } });
   if (supervisorId) {
+    // the same person cannot also remain an additional supervisor
+    await tx.employeeSupervisor.updateMany({
+      where: {
+        employeeId,
+        supervisorEmployeeId: supervisorId,
+        isPrimary: false,
+        effectiveTo: null,
+      },
+      data: { effectiveTo: now },
+    });
     await tx.employeeSupervisor.create({
       data: {
         employeeId,
@@ -93,7 +109,12 @@ export async function applyPrimarySupervisor(
     action: supervisorId ? 'SUPERVISOR_ASSIGN' : 'SUPERVISOR_END',
     module: 'employee',
     recordId: employeeId,
-    previousValue: { primarySupervisorId: current?.supervisorEmployeeId ?? null },
+    previousValue: {
+      primarySupervisorId:
+        opts.previousSupervisorId !== undefined
+          ? opts.previousSupervisorId
+          : (current?.supervisorEmployeeId ?? null),
+    },
     newValue: { primarySupervisorId: supervisorId },
     reason,
   });
@@ -108,6 +129,7 @@ export async function setPrimarySupervisor(
   reason?: string,
 ): Promise<void> {
   await db.$transaction(async (tx) => {
+    await lockReportingLines(tx);
     await assertEmployeeInScope(tx, ctx, employeeId);
     if (supervisorId) await assertEmployeeInScope(tx, ctx, supervisorId);
     await applyPrimarySupervisor(tx, ctx.userId, employeeId, supervisorId, reason);

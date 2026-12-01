@@ -6,14 +6,14 @@ const DESCRIPTIONS: Record<(typeof IMPORT_COLUMNS)[number], string> = {
   employee_code: 'รหัสพนักงาน (ไม่ซ้ำ) — ถ้ามีอยู่แล้วระบบจะอัปเดตข้อมูลคนเดิม',
   first_name: 'ชื่อ',
   last_name: 'นามสกุล',
-  nickname: 'ชื่อเล่น (ไม่บังคับ)',
+  nickname: 'ชื่อเล่น (ไม่บังคับ) — พนักงานเดิม: เว้นว่าง = ไม่เปลี่ยน',
   department_code: 'รหัสแผนก ดูได้จากชีตนี้ด้านล่าง',
   position_code: 'รหัสตำแหน่ง ต้องอยู่ในแผนกที่ระบุ หรือเป็นตำแหน่งที่ใช้ได้ทุกแผนก',
   start_date: 'วันเริ่มงาน เช่น 15/01/2567 หรือ 2024-01-15 หรือเซลล์ชนิดวันที่',
-  end_date: 'วันสิ้นสุดการทำงาน (จำเป็นเมื่อสถานะเป็น RESIGNED)',
-  status: 'ACTIVE (ค่าเริ่มต้น), INACTIVE หรือ RESIGNED',
+  end_date: 'วันสิ้นสุดการทำงาน (จำเป็นเมื่อสถานะเป็น RESIGNED) — พนักงานเดิม: เว้นว่าง = ไม่เปลี่ยน',
+  status: 'ACTIVE, INACTIVE หรือ RESIGNED — พนักงานใหม่: เว้นว่าง = ACTIVE; พนักงานเดิม: เว้นว่าง = ไม่เปลี่ยน',
   primary_supervisor_code: 'รหัสพนักงานของหัวหน้าหลัก (มีในระบบหรือในไฟล์นี้) — เว้นว่าง = ไม่เปลี่ยน',
-  remarks: 'หมายเหตุ (ไม่บังคับ)',
+  remarks: 'หมายเหตุ (ไม่บังคับ) — พนักงานเดิม: เว้นว่าง = ไม่เปลี่ยน',
 };
 
 export async function buildTemplate(db: DbClient): Promise<Uint8Array> {

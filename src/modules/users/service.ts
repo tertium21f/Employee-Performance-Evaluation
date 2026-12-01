@@ -81,7 +81,7 @@ export async function listUsers(db: DbClient, q: ListUsersQuery) {
         }
       : {}),
   };
-  const [rows, total] = await db.$transaction([
+  const [rows, total] = await Promise.all([
     db.user.findMany({
       where,
       select: userSelect,

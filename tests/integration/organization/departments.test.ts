@@ -81,6 +81,54 @@ describe('departments service', () => {
     await expect(deleteDepartment(db, hr, dept.id)).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
+  it('cannot delete a department that evaluation snapshots still reference', async () => {
+    const { id } = await createDepartment(db, hr, { code: code(), name: 'Historic' });
+    const emp = await makeEmployee(db);
+    const period = await db.evaluationPeriod.create({
+      data: {
+        code: `PER${next()}`,
+        name: 'P',
+        year: 2026,
+        performanceStart: new Date('2026-01-01'),
+        performanceEnd: new Date('2026-12-31'),
+        openDate: new Date('2026-12-01'),
+        dueDate: new Date('2026-12-15'),
+        approvalDueDate: new Date('2026-12-31'),
+      },
+    });
+    const tpl = await db.evaluationTemplate.create({ data: { code: `T${next()}`, name: 'T' } });
+    const ver = await db.templateVersion.create({
+      data: { templateId: tpl.id, versionNo: 1, name: 'T' },
+    });
+    const evaluator = await db.user.create({
+      data: { username: `ev.${next()}`, displayName: 'E', passwordHash: 'x' },
+    });
+    const asg = await db.evaluationAssignment.create({
+      data: {
+        periodId: period.id,
+        employeeId: emp.id,
+        evaluatorUserId: evaluator.id,
+        templateVersionId: ver.id,
+        dueDate: new Date('2026-12-15'),
+      },
+    });
+    await db.evaluation.create({
+      data: {
+        assignmentId: asg.id,
+        employeeCode: 'X',
+        employeeName: 'X',
+        departmentId: id,
+        departmentName: 'Historic',
+        positionId: emp.positionId,
+        positionName: 'P',
+        evaluatorName: 'E',
+        templateName: 'T',
+        templateVersionNo: 1,
+      },
+    });
+    await expect(deleteDepartment(db, hr, id)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
   it('deletes an unused department and audits it', async () => {
     const { id } = await createDepartment(db, hr, { code: code(), name: 'Temp' });
     await deleteDepartment(db, hr, id);

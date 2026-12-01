@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { fromDateOnly } from '@/lib/dates';
 import { AppError } from '@/lib/errors';
+import { assertZipWithinLimits } from './zip-guard';
 import {
   cellText,
   IMPORT_COLUMNS,
@@ -10,6 +11,10 @@ import {
 } from './parse';
 
 export const MAX_IMPORT_ROWS = 1000;
+/** Upper bound for the inflated workbook (all XML parts together). */
+export const MAX_INFLATED_BYTES = 40 * 1024 * 1024;
+/** Longest cell kept; longer values are cut to MAX_CELL_LENGTH + 1 so the parser reports them. */
+export const MAX_CELL_LENGTH = 1000;
 
 /** "Employee Code *" → "employee_code" */
 export function normalizeHeader(value: unknown): string {
@@ -28,7 +33,11 @@ function cellString(value: unknown): string {
 }
 
 /** Reads the first worksheet into normalised string rows (dates → YYYY-MM-DD, blank rows skipped). */
-export async function readWorkbook(bytes: Uint8Array): Promise<RawRow[]> {
+export async function readWorkbook(
+  bytes: Uint8Array,
+  opts: { maxInflatedBytes?: number } = {},
+): Promise<RawRow[]> {
+  assertZipWithinLimits(bytes, opts.maxInflatedBytes ?? MAX_INFLATED_BYTES);
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer);
@@ -56,7 +65,7 @@ export async function readWorkbook(bytes: Uint8Array): Promise<RawRow[]> {
     const row = ws.getRow(r);
     const cells: RawRow['cells'] = {};
     for (const [col, key] of columns) {
-      const text = cellString(row.getCell(col).value);
+      const text = cellString(row.getCell(col).value).slice(0, MAX_CELL_LENGTH + 1);
       if (text) cells[key] = text;
     }
     if (Object.keys(cells).length === 0) continue;

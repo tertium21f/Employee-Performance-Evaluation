@@ -1,11 +1,11 @@
 import type { Prisma } from '@/generated/prisma/client';
-import { toDateOnly } from '@/lib/dates';
+import { fromDateOnly, toDateOnly } from '@/lib/dates';
 import { AppError, assertUuid } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import type { AuthContext } from '@/modules/rbac/policy';
 import { allowedDepartmentIds, employeeScopeWhere } from '../scope';
-import { applyPrimarySupervisor } from '../supervisors';
+import { applyPrimarySupervisor, lockReportingLines } from '../supervisors';
 import { parseEmployeeRows, type ImportLookups, type ParsedRow, type RawRow } from './parse';
 import { readWorkbook } from './read';
 
@@ -19,22 +19,35 @@ interface StoredRows {
   parsed: ParsedRow[];
 }
 
+/** Queries run one after another: parallel queries on one transaction client are unsafe with pg. */
 export async function loadLookups(db: DbClient | Tx, ctx: AuthContext): Promise<ImportLookups> {
-  const [departments, positions, employees, inScope, links] = await Promise.all([
-    db.department.findMany({ select: { id: true, code: true, isActive: true } }),
-    db.position.findMany({ select: { id: true, code: true, departmentId: true, isActive: true } }),
-    db.employee.findMany({
-      select: { id: true, employeeCode: true, departmentId: true, status: true },
-    }),
-    db.employee.findMany({ where: employeeScopeWhere(ctx), select: { id: true } }),
-    db.employeeSupervisor.findMany({
-      where: { isPrimary: true, effectiveTo: null },
-      select: {
-        employee: { select: { employeeCode: true } },
-        supervisor: { select: { employeeCode: true } },
-      },
-    }),
-  ]);
+  const departments = await db.department.findMany({
+    select: { id: true, code: true, isActive: true },
+  });
+  const positions = await db.position.findMany({
+    select: { id: true, code: true, departmentId: true, isActive: true },
+  });
+  const employees = await db.employee.findMany({
+    select: {
+      id: true,
+      employeeCode: true,
+      departmentId: true,
+      positionId: true,
+      status: true,
+      endDate: true,
+    },
+  });
+  const inScope = await db.employee.findMany({
+    where: employeeScopeWhere(ctx),
+    select: { id: true },
+  });
+  const links = await db.employeeSupervisor.findMany({
+    where: { isPrimary: true, effectiveTo: null },
+    select: {
+      employee: { select: { employeeCode: true } },
+      supervisor: { select: { employeeCode: true } },
+    },
+  });
   const visible = new Set(inScope.map((e) => e.id));
   const allowed = allowedDepartmentIds(ctx);
   return {
@@ -53,8 +66,11 @@ export async function loadLookups(db: DbClient | Tx, ctx: AuthContext): Promise<
         {
           id: e.id,
           departmentId: e.departmentId,
+          positionId: e.positionId,
           inScope: visible.has(e.id),
           active: e.status === 'ACTIVE',
+          status: e.status,
+          endDate: e.endDate ? fromDateOnly(e.endDate) : null,
         },
       ]),
     ),
@@ -123,8 +139,39 @@ export async function getImportPreview(db: DbClient, ctx: AuthContext, batchId: 
   };
 }
 
+/** Re-parses stored rows against current data; a row whose action changed since preview is an error. */
+function reparse(stored: StoredRows, lookups: ImportLookups): ParsedRow[] {
+  const before = new Map(stored.parsed.map((r) => [r.rowNumber, r.action]));
+  return parseEmployeeRows(stored.raw, lookups).map((r) =>
+    before.get(r.rowNumber) !== r.action && r.errors.length === 0
+      ? {
+          ...r,
+          action: before.get(r.rowNumber) ?? null, // keep the previewed action so later checks still see the change
+          data: null,
+          errors: ['ข้อมูลในระบบเปลี่ยนไปหลังการตรวจสอบ (รหัสนี้ถูกเพิ่มหรือลบแล้ว) กรุณาอัปโหลดไฟล์ใหม่'],
+        }
+      : r,
+  );
+}
+
 /** All-or-nothing (D-30): re-validates against current data, then applies every row in one transaction. */
 export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: string) {
+  // Pre-check outside the transaction so a failed re-validation is saved for the preview page.
+  const pre = await batchOf(db, ctx, batchId);
+  if (pre.status === 'PREVIEW' && pre.expiresAt.getTime() >= Date.now()) {
+    const rechecked = reparse(pre.stored, await loadLookups(db, ctx));
+    if (rechecked.some((r) => r.errors.length > 0)) {
+      await db.importBatch.updateMany({
+        where: { id: batchId, status: 'PREVIEW' },
+        data: {
+          rows: {
+            raw: pre.stored.raw,
+            parsed: rechecked,
+          } satisfies StoredRows as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
+  }
   return db.$transaction(
     async (tx) => {
       const batch = await batchOf(tx, ctx, batchId);
@@ -132,7 +179,8 @@ export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: str
       if (batch.expiresAt.getTime() < Date.now()) {
         throw new AppError('CONFLICT', 'รายการตรวจสอบหมดอายุแล้ว กรุณาอัปโหลดไฟล์ใหม่');
       }
-      const parsed = parseEmployeeRows(batch.stored.raw, await loadLookups(tx, ctx));
+      await lockReportingLines(tx);
+      const parsed = reparse(batch.stored, await loadLookups(tx, ctx));
       const bad = parsed.filter((r) => r.errors.length > 0 || !r.data);
       if (bad.length > 0) {
         throw new AppError('VALIDATION', `ยังมีข้อผิดพลาด ${bad.length} แถว กรุณาแก้ไขไฟล์แล้วอัปโหลดใหม่`, {
@@ -152,7 +200,7 @@ export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: str
           departmentId: d.departmentId,
           positionId: d.positionId,
           startDate: toDateOnly(d.startDate),
-          endDate: d.endDate ? toDateOnly(d.endDate) : null,
+          endDate: d.endDate === undefined ? undefined : d.endDate ? toDateOnly(d.endDate) : null,
           status: d.status,
           remarks: d.remarks,
           updatedById: ctx.userId,
@@ -185,7 +233,7 @@ export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: str
             select: { id: true },
           })
         ).id;
-      const changes: { employeeId: string; supervisorId: string }[] = [];
+      const changes: { employeeId: string; supervisorId: string; previousId: string | null }[] = [];
       for (const r of parsed) {
         if (!r.data?.primarySupervisorCode) continue;
         const employeeId = ids.get(r.data.employeeCode)!;
@@ -199,7 +247,11 @@ export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: str
             where: { id: current.id },
             data: { effectiveTo: new Date() },
           });
-        changes.push({ employeeId, supervisorId });
+        changes.push({
+          employeeId,
+          supervisorId,
+          previousId: current?.supervisorEmployeeId ?? null,
+        });
       }
       for (const c of changes) {
         await applyPrimarySupervisor(
@@ -208,6 +260,7 @@ export async function confirmImport(db: DbClient, ctx: AuthContext, batchId: str
           c.employeeId,
           c.supervisorId,
           `นำเข้าจาก Excel (${batch.fileName})`,
+          { previousSupervisorId: c.previousId },
         );
       }
 

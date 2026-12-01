@@ -22,6 +22,10 @@ export function errorResponse(e: unknown): Response {
     const err = new AppError('VALIDATION', undefined, z.flattenError(e).fieldErrors);
     return Response.json(body(err.code, err.message, err.details), { status: err.status });
   }
+  if (isPrismaError(e, 'P2025')) {
+    const err = new AppError('NOT_FOUND');
+    return Response.json(body(err.code, err.message), { status: err.status });
+  }
   if (isPrismaError(e, 'P2002')) {
     const err = new AppError('CONFLICT');
     return Response.json(body(err.code, err.message), { status: err.status });

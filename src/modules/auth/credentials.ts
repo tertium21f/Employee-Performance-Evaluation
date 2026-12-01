@@ -54,11 +54,10 @@ export async function verifyCredentials(
       const failures = (key: string, from: Date) =>
         tx.loginAttempt.count({ where: { key, success: false, attemptedAt: { gt: from } } });
 
-      const [pairFails, userFails, ipFails] = await Promise.all([
-        failures(pairKey, since),
-        failures(userKey, since),
-        ipKnown ? failures(ipKey, windowStart) : Promise.resolve(0),
-      ]);
+      // sequential: parallel queries on one transaction client are unsafe with pg
+      const pairFails = await failures(pairKey, since);
+      const userFails = await failures(userKey, since);
+      const ipFails = ipKnown ? await failures(ipKey, windowStart) : 0;
       if (
         pairFails >= MAX_FAILS_PER_USER_IP ||
         userFails >= MAX_FAILS_PER_USER ||

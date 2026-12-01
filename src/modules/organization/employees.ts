@@ -223,21 +223,28 @@ export async function assertEmployeeRules(
   tx: Tx,
   ctx: AuthContext,
   f: EmployeeFieldsToCheck,
+  current?: { departmentId: string; positionId: string },
 ): Promise<void> {
   const allowed = allowedDepartmentIds(ctx);
   if (allowed && !allowed.has(f.departmentId)) {
     throw new AppError('FORBIDDEN', 'ไม่สามารถจัดการพนักงานของแผนกที่อยู่นอกขอบเขตสิทธิ์ของคุณ');
   }
-  const [dept, pos] = await Promise.all([
-    tx.department.findUnique({ where: { id: f.departmentId }, select: { isActive: true } }),
-    tx.position.findUnique({
-      where: { id: f.positionId },
-      select: { isActive: true, departmentId: true },
-    }),
-  ]);
-  if (!dept?.isActive)
+  // sequential: parallel queries on one transaction client are unsafe with pg
+  const dept = await tx.department.findUnique({
+    where: { id: f.departmentId },
+    select: { isActive: true },
+  });
+  const pos = await tx.position.findUnique({
+    where: { id: f.positionId },
+    select: { isActive: true, departmentId: true },
+  });
+  // A non-active employee may stay in a department/position that was deactivated after they left.
+  const mayStay = (kept: boolean) => kept && f.status !== 'ACTIVE';
+  const deptOk = !!dept && (dept.isActive || mayStay(current?.departmentId === f.departmentId));
+  const posOk = !!pos && (pos.isActive || mayStay(current?.positionId === f.positionId));
+  if (!deptOk)
     throw new AppError('VALIDATION', 'ไม่พบแผนก หรือแผนกถูกปิดใช้งาน', { departmentId: ['ไม่พบแผนก'] });
-  if (!pos?.isActive)
+  if (!pos || !posOk)
     throw new AppError('VALIDATION', 'ไม่พบตำแหน่ง หรือตำแหน่งถูกปิดใช้งาน', {
       positionId: ['ไม่พบตำแหน่ง'],
     });
@@ -306,7 +313,10 @@ export async function updateEmployee(db: DbClient, ctx: AuthContext, id: string,
       endDate: input.endDate === undefined ? before.endDate : input.endDate || null,
       status: input.status ?? before.status,
     };
-    await assertEmployeeRules(tx, ctx, merged);
+    await assertEmployeeRules(tx, ctx, merged, {
+      departmentId: before.department.id,
+      positionId: before.position.id,
+    });
     if (input.employeeCode && input.employeeCode !== before.employeeCode) {
       const dup = await tx.employee.findUnique({ where: { employeeCode: input.employeeCode } });
       if (dup)

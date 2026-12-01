@@ -218,7 +218,8 @@ export async function deleteDepartment(db: DbClient, actor: AuthContext, id: str
         },
       },
     });
-    if (Object.values(refs._count).some((n) => n > 0)) {
+    const snapshots = await tx.evaluation.count({ where: { departmentId: id } });
+    if (snapshots > 0 || Object.values(refs._count).some((n) => n > 0)) {
       throw new AppError('CONFLICT', 'แผนกนี้ถูกใช้งานอยู่ ไม่สามารถลบได้ กรุณาปิดใช้งานแทน');
     }
     await tx.department.delete({ where: { id } });

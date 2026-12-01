@@ -48,7 +48,18 @@ export interface RawRow {
 export interface ImportLookups {
   departments: Map<string, { id: string; active: boolean }>;
   positions: Map<string, { id: string; departmentId: string | null; active: boolean }>;
-  employees: Map<string, { id: string; departmentId: string; inScope: boolean; active: boolean }>;
+  employees: Map<
+    string,
+    {
+      id: string;
+      departmentId: string;
+      positionId: string;
+      inScope: boolean;
+      active: boolean;
+      status: EmploymentStatusValue;
+      endDate: string | null;
+    }
+  >;
   allowedDepartmentIds: Set<string> | 'ALL';
   /** current active primary links: employeeCode → supervisorCode */
   supervisorOf: Map<string, string>;
@@ -59,15 +70,16 @@ export interface ParsedRowData {
   employeeCode: string;
   firstName: string;
   lastName: string;
-  nickname: string | null;
+  /** For UPDATE rows `undefined` = cell left blank → keep the current value (D-30). */
+  nickname?: string | null;
   departmentId: string;
   positionId: string;
   startDate: string;
-  endDate: string | null;
-  status: EmploymentStatusValue;
+  endDate?: string | null;
+  status?: EmploymentStatusValue;
   /** null = leave unchanged (existing) / none (new) */
   primarySupervisorCode: string | null;
-  remarks: string | null;
+  remarks?: string | null;
 }
 export interface ParsedRow {
   rowNumber: number;
@@ -99,6 +111,15 @@ export function cellText(value: unknown): string {
 }
 
 const MAX_CHAIN = 1000;
+/** Same limits as the employee form (employees.ts). */
+const MAX_LENGTH: Partial<Record<ImportColumn, number>> = {
+  first_name: 100,
+  last_name: 100,
+  nickname: 50,
+  remarks: 1000,
+};
+/** Raw values quoted in error messages are shortened so a hostile cell cannot bloat the preview. */
+const quote = (v: string) => (v.length > 40 ? `${v.slice(0, 40)}…` : v);
 
 export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): ParsedRow[] {
   const codeCount = new Map<string, number>();
@@ -109,13 +130,19 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
   const fileStatus = new Map<string, string>();
   for (const r of rows) {
     const c = (r.cells.employee_code ?? '').trim();
-    if (c) fileStatus.set(c, (r.cells.status ?? '').trim().toUpperCase() || 'ACTIVE');
+    if (c) {
+      const current = lookups.employees.get(c)?.status;
+      fileStatus.set(c, (r.cells.status ?? '').trim().toUpperCase() || current || 'ACTIVE');
+    }
   }
 
   const parsed: ParsedRow[] = rows.map((r) => {
     const get = (k: ImportColumn) => (r.cells[k] ?? '').trim();
     const errors: string[] = [];
     for (const col of REQUIRED_COLUMNS) if (!get(col)) errors.push(`กรุณากรอก${LABEL[col]}`);
+    for (const [col, max] of Object.entries(MAX_LENGTH) as [ImportColumn, number][]) {
+      if (get(col).length > max) errors.push(`${LABEL[col]}ยาวเกิน ${max} ตัวอักษร`);
+    }
 
     const employeeCode = get('employee_code');
     if (employeeCode && !employeeCodeSchema.safeParse(employeeCode).success) {
@@ -127,10 +154,26 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
     const existing = employeeCode ? lookups.employees.get(employeeCode) : undefined;
     if (existing && !existing.inScope) errors.push('พนักงานเดิมอยู่นอกขอบเขตข้อมูลของคุณ');
 
+    const statusCell = get('status').toUpperCase();
+    const fileStatusValue = statusCell
+      ? (EMPLOYMENT_STATUSES as readonly string[]).includes(statusCell)
+        ? (statusCell as EmploymentStatusValue)
+        : null
+      : undefined;
+    if (fileStatusValue === null) {
+      errors.push(`สถานะ "${quote(get('status'))}" ไม่ถูกต้อง (ACTIVE, INACTIVE หรือ RESIGNED)`);
+    }
+    // blank status: existing employees keep theirs, new ones start ACTIVE
+    const status: EmploymentStatusValue | null =
+      fileStatusValue === null ? null : (fileStatusValue ?? existing?.status ?? 'ACTIVE');
+
     const deptCode = get('department_code').toUpperCase();
     const dept = deptCode ? lookups.departments.get(deptCode) : undefined;
-    if (deptCode && (!dept || !dept.active))
-      errors.push(`ไม่พบรหัสแผนก "${deptCode}" หรือแผนกถูกปิดใช้งาน`);
+    // a non-active employee may stay where they are even after that department was deactivated
+    const keepsInactiveDept =
+      !!existing && !!dept && existing.departmentId === dept.id && status !== 'ACTIVE';
+    if (deptCode && (!dept || (!dept.active && !keepsInactiveDept)))
+      errors.push(`ไม่พบรหัสแผนก "${quote(deptCode)}" หรือแผนกถูกปิดใช้งาน`);
     if (
       dept &&
       lookups.allowedDepartmentIds !== 'ALL' &&
@@ -141,24 +184,21 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
 
     const posCode = get('position_code').toUpperCase();
     const pos = posCode ? lookups.positions.get(posCode) : undefined;
-    if (posCode && (!pos || !pos.active))
-      errors.push(`ไม่พบรหัสตำแหน่ง "${posCode}" หรือตำแหน่งถูกปิดใช้งาน`);
+    const keepsInactivePos =
+      !!existing && !!pos && existing.positionId === pos.id && status !== 'ACTIVE';
+    if (posCode && (!pos || (!pos.active && !keepsInactivePos)))
+      errors.push(`ไม่พบรหัสตำแหน่ง "${quote(posCode)}" หรือตำแหน่งถูกปิดใช้งาน`);
     if (pos && dept && pos.departmentId && pos.departmentId !== dept.id)
       errors.push('ตำแหน่งไม่อยู่ในแผนกที่ระบุ');
 
     const startRaw = get('start_date');
     const startDate = startRaw ? parseFlexibleDate(startRaw) : null;
-    if (startRaw && !startDate) errors.push(`วันเริ่มงาน "${startRaw}" ไม่ถูกต้อง`);
+    if (startRaw && !startDate) errors.push(`วันเริ่มงาน "${quote(startRaw)}" ไม่ถูกต้อง`);
     const endRaw = get('end_date');
-    const endDate = endRaw ? parseFlexibleDate(endRaw) : null;
-    if (endRaw && !endDate) errors.push(`วันสิ้นสุดการทำงาน "${endRaw}" ไม่ถูกต้อง`);
+    const fileEnd = endRaw ? parseFlexibleDate(endRaw) : null;
+    if (endRaw && !fileEnd) errors.push(`วันสิ้นสุดการทำงาน "${quote(endRaw)}" ไม่ถูกต้อง`);
+    const endDate = endRaw ? fileEnd : (existing?.endDate ?? null); // merged value for validation
     if (startDate && endDate && endDate < startDate) errors.push('วันสิ้นสุดการทำงานต้องไม่ก่อนวันเริ่มงาน');
-
-    const statusRaw = get('status').toUpperCase() || 'ACTIVE';
-    const status = (EMPLOYMENT_STATUSES as readonly string[]).includes(statusRaw)
-      ? (statusRaw as EmploymentStatusValue)
-      : null;
-    if (!status) errors.push(`สถานะ "${get('status')}" ไม่ถูกต้อง (ACTIVE, INACTIVE หรือ RESIGNED)`);
     if (status === 'RESIGNED' && !endDate) errors.push('พนักงานที่ลาออกต้องระบุวันสิ้นสุดการทำงาน');
 
     const supCode = get('primary_supervisor_code');
@@ -168,10 +208,10 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
         const inDb = lookups.employees.get(supCode);
         const inFile = fileStatus.get(supCode);
         if (inFile !== undefined) {
-          if (inFile !== 'ACTIVE') errors.push(`หัวหน้าหลัก "${supCode}" ต้องมีสถานะ ACTIVE`);
-        } else if (!inDb) errors.push(`ไม่พบหัวหน้าหลักรหัส "${supCode}"`);
-        else if (!inDb.inScope) errors.push(`หัวหน้าหลัก "${supCode}" อยู่นอกขอบเขตข้อมูลของคุณ`);
-        else if (!inDb.active) errors.push(`หัวหน้าหลัก "${supCode}" ต้องมีสถานะ ACTIVE`);
+          if (inFile !== 'ACTIVE') errors.push(`หัวหน้าหลัก "${quote(supCode)}" ต้องมีสถานะ ACTIVE`);
+        } else if (!inDb) errors.push(`ไม่พบหัวหน้าหลักรหัส "${quote(supCode)}"`);
+        else if (!inDb.inScope) errors.push(`หัวหน้าหลัก "${quote(supCode)}" อยู่นอกขอบเขตข้อมูลของคุณ`);
+        else if (!inDb.active) errors.push(`หัวหน้าหลัก "${quote(supCode)}" ต้องมีสถานะ ACTIVE`);
       }
     }
 
@@ -181,14 +221,14 @@ export function parseEmployeeRows(rows: RawRow[], lookups: ImportLookups): Parse
             employeeCode,
             firstName: get('first_name'),
             lastName: get('last_name'),
-            nickname: get('nickname') || null,
+            nickname: get('nickname') || (existing ? undefined : null),
             departmentId: dept.id,
             positionId: pos.id,
             startDate,
-            endDate,
-            status,
+            endDate: endRaw ? fileEnd : existing ? undefined : null,
+            status: fileStatusValue ?? (existing ? undefined : 'ACTIVE'),
             primarySupervisorCode: supCode || null,
-            remarks: get('remarks') || null,
+            remarks: get('remarks') || (existing ? undefined : null),
           }
         : null;
     return {

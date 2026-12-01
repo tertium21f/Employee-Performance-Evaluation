@@ -51,6 +51,7 @@ export default async function EmployeeDetailPage({ params }: PageProps<'/employe
         </TabsList>
         <TabsContent value="info" className="pt-2">
           <EmployeeForm
+            key={employee.version}
             employee={employee}
             options={options}
             canEdit={canEdit}

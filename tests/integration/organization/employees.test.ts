@@ -174,4 +174,37 @@ describe('employee service', () => {
       code: 'VERSION_CONFLICT',
     });
   });
+
+  it('a non-active employee left in a deactivated department can still be edited, but not reactivated', async () => {
+    const d = (await createDepartment(db, hr, { code: code('DZ'), name: 'Closing' })).id;
+    const p = (
+      await createPosition(db, hr, { code: code('PZ'), name: 'Old role', departmentId: d })
+    ).id;
+    const { id } = await createEmployee(
+      db,
+      hr,
+      input({ departmentId: d, positionId: p, status: 'RESIGNED', endDate: '2024-06-30' }),
+    );
+    await db.department.update({ where: { id: d }, data: { isActive: false } });
+    await db.position.update({ where: { id: p }, data: { isActive: false } });
+    const v = (await getEmployee(db, hr, id)).version;
+    await expect(
+      updateEmployee(db, hr, id, { version: v, remarks: 'แก้หมายเหตุ' }),
+    ).resolves.toBeUndefined();
+    await expect(
+      updateEmployee(db, hr, id, { version: v + 1, status: 'ACTIVE', endDate: null }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('editing or deleting an employee of another department is NOT_FOUND for a scoped user', async () => {
+    const scoped = await makeActor(db, ['employee.view', 'employee.edit', 'employee.delete']);
+    const deptOnly = { ...scoped, dataScope: 'DEPARTMENTS' as const, departmentIds: [deptA] };
+    const other = await createEmployee(db, hr, input({ departmentId: deptB, positionId: posB }));
+    await expect(
+      updateEmployee(db, deptOnly, other.id, { version: 1, nickname: 'x' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(deleteEmployee(db, deptOnly, other.id)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 });

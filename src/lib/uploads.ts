@@ -18,7 +18,7 @@ export function detectImageKind(bytes: Uint8Array): ImageKind | null {
 }
 
 export function uploadRoot(): string {
-  return resolve(process.env.UPLOAD_DIR || './data/uploads');
+  return resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR || './data/uploads');
 }
 
 /** Resolves a stored relative path, refusing anything that escapes the upload root. */

@@ -113,6 +113,36 @@ describe('readWorkbook', () => {
     });
   });
 
+  it('rejects a workbook whose decompressed content exceeds the limit', async () => {
+    const rows = Array.from({ length: 300 }, (_, i) => person(`L${i}`));
+    await expect(
+      readWorkbook(await workbook(rows), { maxInflatedBytes: 20_000 }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+    });
+  });
+
+  it('caps very long cells so they become row errors instead of huge payloads', async () => {
+    const rows = await readWorkbook(
+      await workbook([
+        [
+          `E-${'9'.repeat(5)}`,
+          'ก'.repeat(30_000),
+          'ข',
+          null,
+          dept,
+          pos,
+          '2024-01-01',
+          null,
+          null,
+          null,
+          null,
+        ],
+      ]),
+    );
+    expect(rows[0]!.cells.first_name!.length).toBeLessThanOrEqual(1001);
+  });
+
   it('rejects more than 1000 data rows', async () => {
     const rows = Array.from({ length: 1001 }, (_, i) => person(`R${i}`));
     await expect(readWorkbook(await workbook(rows))).rejects.toMatchObject({ code: 'VALIDATION' });
@@ -237,5 +267,102 @@ describe('import preview and confirm', () => {
     await expect(
       createImportPreview(db, hr, { name: 'a.xlsx', bytes: new Uint8Array(2 * 1024 * 1024 + 1) }),
     ).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('re-importing a resigned employee with blank optional cells keeps status and end date', async () => {
+    const code = `R${tag()}`.slice(0, 20);
+    const first = await createImportPreview(db, hr, {
+      name: 'a.xlsx',
+      bytes: await workbook([
+        [code, 'ก', 'ข', 'เล่น', dept, pos, '2024-01-01', '2024-06-30', 'RESIGNED', null, 'note'],
+      ]),
+    });
+    await confirmImport(db, hr, first.batchId);
+    const second = await createImportPreview(db, hr, {
+      name: 'b.xlsx',
+      bytes: await workbook([
+        [code, 'ก', 'ใหม่', null, dept, pos, '2024-01-01', null, null, null, null],
+      ]),
+    });
+    await confirmImport(db, hr, second.batchId);
+    const e = await db.employee.findUniqueOrThrow({ where: { employeeCode: code } });
+    expect(e).toMatchObject({
+      lastName: 'ใหม่',
+      status: 'RESIGNED',
+      nickname: 'เล่น',
+      remarks: 'note',
+    });
+    expect(e.endDate?.toISOString().slice(0, 10)).toBe('2024-06-30');
+  });
+
+  it('a row previewed as new fails if the code was created meanwhile (no silent overwrite)', async () => {
+    const code = `C${tag()}`.slice(0, 20);
+    const { batchId } = await createImportPreview(db, hr, {
+      name: 'a.xlsx',
+      bytes: await workbook([person(code)]),
+    });
+    const deptRow = await db.department.findUniqueOrThrow({ where: { code: dept } });
+    const posRow = await db.position.findUniqueOrThrow({ where: { code: pos } });
+    await db.employee.create({
+      data: {
+        employeeCode: code,
+        firstName: 'อื่น',
+        lastName: 'คน',
+        departmentId: deptRow.id,
+        positionId: posRow.id,
+        startDate: new Date('2023-01-01'),
+      },
+    });
+    await expect(confirmImport(db, hr, batchId)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect((await db.employee.findUniqueOrThrow({ where: { employeeCode: code } })).firstName).toBe(
+      'อื่น',
+    );
+    // the failure is saved on the batch so the preview shows what to fix
+    expect((await getImportPreview(db, hr, batchId)).summary.errorRows).toBe(1);
+  });
+
+  it('a department-scoped importer gets row errors for other departments', async () => {
+    const d = await db.department.findUniqueOrThrow({ where: { code: dept } });
+    const otherDept = await createDepartment(db, hr, {
+      code: `OD${tag()}`.slice(0, 20),
+      name: 'Other',
+    });
+    const scoped = { ...hr, dataScope: 'DEPARTMENTS' as const, departmentIds: [otherDept.id] };
+    const { batchId } = await createImportPreview(db, scoped, {
+      name: 'a.xlsx',
+      bytes: await workbook([person(`S${tag()}`.slice(0, 20))]),
+    });
+    const preview = await getImportPreview(db, scoped, batchId);
+    expect(preview.summary.errorRows).toBe(1);
+    expect(preview.rows[0]!.errors.join()).toMatch(/ขอบเขต/);
+    void d;
+  });
+
+  it('the import audit keeps the previous supervisor', async () => {
+    const t = tag();
+    const [a, b, c] = ['A', 'B', 'C'].map((p) => `${p}${t}`.slice(0, 20)) as [
+      string,
+      string,
+      string,
+    ];
+    const first = await createImportPreview(db, hr, {
+      name: 'x.xlsx',
+      bytes: await workbook([person(b), person(c), person(a, b)]),
+    });
+    await confirmImport(db, hr, first.batchId);
+    const second = await createImportPreview(db, hr, {
+      name: 'y.xlsx',
+      bytes: await workbook([person(a, c)]),
+    });
+    await confirmImport(db, hr, second.batchId);
+    const [aRow, bRow] = await Promise.all([
+      db.employee.findUniqueOrThrow({ where: { employeeCode: a } }),
+      db.employee.findUniqueOrThrow({ where: { employeeCode: b } }),
+    ]);
+    const log = await db.auditLog.findFirstOrThrow({
+      where: { recordId: aRow.id, action: 'SUPERVISOR_ASSIGN' },
+      orderBy: { id: 'desc' },
+    });
+    expect(log.previousValue).toEqual({ primarySupervisorId: bRow.id });
   });
 });

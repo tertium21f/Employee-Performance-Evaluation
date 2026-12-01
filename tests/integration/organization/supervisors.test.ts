@@ -103,4 +103,26 @@ describe('supervisor relationships', () => {
       code: 'NOT_FOUND',
     });
   });
+
+  it('making an additional supervisor primary ends the additional link (no duplicates)', async () => {
+    const [e, s] = [await makeEmployee(db), await makeEmployee(db)];
+    await addAdditionalSupervisor(db, hr, e.id, s.id);
+    await setPrimarySupervisor(db, hr, e.id, s.id);
+    expect(
+      await db.employeeSupervisor.count({ where: { employeeId: e.id, effectiveTo: null } }),
+    ).toBe(1);
+    expect(await activePrimaries(e.id)).toBe(1);
+  });
+
+  it('concurrent opposite assignments cannot create a cycle', async () => {
+    const [a, b] = [await makeEmployee(db), await makeEmployee(db)];
+    await Promise.allSettled([
+      setPrimarySupervisor(db, hr, a.id, b.id),
+      setPrimarySupervisor(db, hr, b.id, a.id),
+    ]);
+    const links = await db.employeeSupervisor.count({
+      where: { effectiveTo: null, isPrimary: true, employeeId: { in: [a.id, b.id] } },
+    });
+    expect(links).toBe(1);
+  });
 });

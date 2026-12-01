@@ -24,7 +24,10 @@ export const GET = withAuth<Params>({ permission: 'employee.view' }, async (_r, 
 export const PUT = withAuth<Params>(
   { permission: 'employee.edit' },
   async (request, ctx, { id }) => {
-    const declared = Number(request.headers.get('content-length') ?? 0);
+    // Bodies without a declared length (chunked) would be buffered without a limit.
+    const lengthHeader = request.headers.get('content-length');
+    if (!lengthHeader) throw new AppError('VALIDATION', 'ไม่สามารถอัปโหลดไฟล์ได้ กรุณาลองใหม่');
+    const declared = Number(lengthHeader);
     if (declared > MAX_PHOTO_BYTES + 64 * 1024)
       throw new AppError('VALIDATION', 'ไฟล์รูปต้องมีขนาดไม่เกิน 2 MB');
     const form = await request.formData().catch(() => null);

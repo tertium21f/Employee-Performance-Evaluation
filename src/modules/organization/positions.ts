@@ -206,7 +206,8 @@ export async function deletePosition(db: DbClient, actor: AuthContext, id: strin
         },
       },
     });
-    if (Object.values(refs._count).some((n) => n > 0)) {
+    const snapshots = await tx.evaluation.count({ where: { positionId: id } });
+    if (snapshots > 0 || Object.values(refs._count).some((n) => n > 0)) {
       throw new AppError('CONFLICT', 'ตำแหน่งนี้ถูกใช้งานอยู่ ไม่สามารถลบได้ กรุณาปิดใช้งานแทน');
     }
     await tx.position.delete({ where: { id } });
