@@ -25,3 +25,11 @@ export const optionalText = z
   .max(100)
   .optional()
   .transform((v) => (v ? v : undefined));
+
+/**
+ * `active=true|false` filter. Also accepts the already-parsed boolean so parsing is idempotent:
+ * list pages parse searchParams and the service parses the result again.
+ */
+export const activeFilter = z
+  .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+  .optional();

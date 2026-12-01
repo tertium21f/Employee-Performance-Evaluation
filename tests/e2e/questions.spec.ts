@@ -61,6 +61,9 @@ test('HR builds a 4-level rating question, switches it to numeric and duplicates
   // Review Focus 2: switching type
   await pick(page, 'ชนิดคำถาม', 'ตัวเลข');
   await page.getByLabel('คะแนนต่ำสุด').fill('0');
+  // clearing a score while retyping must not crash the editor (review C1)
+  await page.getByLabel('คะแนนสูงสุด').fill('');
+  await expect(page.getByTestId('preview-score')).toContainText('กรอกคะแนนของคำถามให้ครบ');
   await page.getByLabel('คะแนนสูงสุด').fill('10');
   await expect(page.getByText('ช่วงที่กรอกได้ 0 – 10')).toBeVisible();
   await page.getByRole('textbox', { name: 'สวมอุปกรณ์ป้องกันครบถ้วน' }).fill('11');

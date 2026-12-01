@@ -26,7 +26,7 @@ export function errorResponse(e: unknown): Response {
     const err = new AppError('NOT_FOUND');
     return Response.json(body(err.code, err.message), { status: err.status });
   }
-  if (isPrismaError(e, 'P2002')) {
+  if (isPrismaError(e, 'P2002') || isPrismaError(e, 'P2003')) {
     const err = new AppError('CONFLICT');
     return Response.json(body(err.code, err.message), { status: err.status });
   }

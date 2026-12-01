@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
-import { optionalText, paginationSchema } from '@/lib/list-query';
+import { optionalText, paginationSchema, activeFilter } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { can, type AuthContext } from '@/modules/rbac/policy';
@@ -25,10 +25,7 @@ export const positionUpdate = z.object({
 });
 export const listPositionsQuery = paginationSchema.extend({
   search: optionalText,
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
+  active: activeFilter,
   departmentId: z
     .uuid()
     .optional()

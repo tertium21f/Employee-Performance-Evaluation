@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { CODE_MAX_LENGTH, codeSchema } from '@/lib/codes';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
-import { optionalText, paginationSchema } from '@/lib/list-query';
+import { optionalText, paginationSchema, activeFilter } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { can, type AuthContext } from '@/modules/rbac/policy';
@@ -56,10 +56,7 @@ export const listQuestionsQuery = paginationSchema.extend({
     .enum(QUESTION_TYPES)
     .optional()
     .or(z.literal('').transform(() => undefined)),
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
+  active: activeFilter,
   departmentId: z
     .uuid()
     .optional()
@@ -214,8 +211,14 @@ interface Flags {
   unansweredPolicy: 'EXCLUDE' | 'ZERO';
   allowNa: boolean;
   requireNaReason: boolean;
+  requireComment: boolean;
 }
 function assertFlags(f: Flags) {
+  if (f.requireComment && f.type === 'TEXT') {
+    throw new AppError('VALIDATION', 'คำถามแบบข้อความไม่มีช่องความคิดเห็นแยก จึงบังคับความคิดเห็นไม่ได้', {
+      requireComment: ['ใช้ไม่ได้กับคำถามแบบข้อความ'],
+    });
+  }
   if (f.requireNaReason && !f.allowNa) {
     throw new AppError('VALIDATION', 'ต้องเปิดตัวเลือก N/A ก่อนจึงจะบังคับให้ระบุเหตุผลได้', {
       requireNaReason: ['ต้องเปิด N/A ก่อน'],
@@ -364,6 +367,7 @@ export async function updateQuestion(db: DbClient, actor: AuthContext, id: strin
       unansweredPolicy: input.unansweredPolicy ?? before.unansweredPolicy,
       allowNa: input.allowNa ?? before.allowNa,
       requireNaReason: input.requireNaReason ?? before.requireNaReason,
+      requireComment: input.requireComment ?? before.requireComment,
     };
     assertFlags(merged);
     if (input.code && input.code !== before.code) await assertCodeFree(tx, input.code, id);
@@ -460,6 +464,8 @@ async function nextCopyCode(tx: Tx, code: string): Promise<string> {
   throw new AppError('CONFLICT', 'ไม่สามารถสร้างรหัสสำเนาได้');
 }
 
+const COPY_SUFFIX = ' (สำเนา)';
+
 export async function duplicateQuestion(db: DbClient, actor: AuthContext, id: string) {
   return db.$transaction(async (tx) => {
     const src = await getQuestion(tx, id);
@@ -467,7 +473,7 @@ export async function duplicateQuestion(db: DbClient, actor: AuthContext, id: st
     const q = await tx.question.create({
       data: {
         code,
-        title: `${src.title} (สำเนา)`.slice(0, 300),
+        title: `${src.title.slice(0, 300 - COPY_SUFFIX.length)}${COPY_SUFFIX}`,
         description: src.description,
         categoryId: src.category.id,
         type: src.type,

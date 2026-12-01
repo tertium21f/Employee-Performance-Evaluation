@@ -3,6 +3,7 @@ import {
   type QuestionStatus,
   type ScoringIssueCode,
   type ScoringQuestion,
+  validateQuestionDefinition,
 } from '@/modules/scoring';
 
 export interface AnswerDraft {
@@ -23,8 +24,24 @@ export interface PreviewResult {
   issues: ScoringIssueCode[];
 }
 
-/** Scores one answer with the real Scoring Engine (single-question template), for previews. */
-export function previewAnswer(q: ScoringQuestion, answer: AnswerDraft): PreviewResult {
+const DECIMAL = /^\d+(\.\d+)?$/;
+
+/** True when the definition is complete enough to score (the editor previews half-typed values). */
+function scorable(q: ScoringQuestion): boolean {
+  const values = [
+    ...(q.options ?? []).map((o) => o.score),
+    ...(q.numeric ? [q.numeric.min, q.numeric.max] : []),
+    ...(q.yesNo ? [q.yesNo.yesScore, q.yesNo.noScore] : []),
+  ];
+  return values.every((v) => DECIMAL.test(v)) && validateQuestionDefinition(q).length === 0;
+}
+
+/**
+ * Scores one answer with the real Scoring Engine (single-question template), for previews.
+ * Returns null while the definition itself is incomplete or invalid.
+ */
+export function previewAnswer(q: ScoringQuestion, answer: AnswerDraft): PreviewResult | null {
+  if (!scorable(q)) return null;
   const { result, issues } = calculateScore(
     {
       sections: [

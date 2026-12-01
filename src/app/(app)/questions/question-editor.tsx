@@ -93,15 +93,19 @@ export function QuestionEditor(props: EditorProps) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'toggle' | null>(null);
 
-  const changeType = (type: QuestionTypeValue) =>
+  const normalize = (f: typeof flags, type: QuestionTypeValue) => {
+    const next = { ...f };
+    if (!next.allowNa) next.requireNaReason = false;
+    if (next.isRequired || type === 'TEXT') next.unansweredPolicy = 'EXCLUDE';
+    if (type === 'TEXT') next.requireComment = false;
+    return next;
+  };
+  const changeType = (type: QuestionTypeValue) => {
     setDefinition({ type, ...defaultsFor(type, props.defaultScale) });
+    setFlags((f) => normalize(f, type));
+  };
   const setFlag = <K extends keyof typeof flags>(k: K, v: (typeof flags)[K]) =>
-    setFlags((f) => {
-      const next = { ...f, [k]: v };
-      if (!next.allowNa) next.requireNaReason = false;
-      if (next.isRequired || definition.type === 'TEXT') next.unansweredPolicy = 'EXCLUDE';
-      return next;
-    });
+    setFlags((f) => normalize({ ...f, [k]: v }, definition.type));
   const toggle = (list: string[], id: string, on: boolean) =>
     on ? [...list, id] : list.filter((x) => x !== id);
   const positions = departmentIds.length
@@ -118,7 +122,11 @@ export function QuestionEditor(props: EditorProps) {
       if (err instanceof ApiError) {
         setErrors(err.details ?? {});
         setMessage(err.message);
-        if (err.code === 'VERSION_CONFLICT') router.refresh();
+        if (err.code === 'VERSION_CONFLICT') {
+          // the editor remounts with fresh data (keyed by version), so explain it in a toast
+          toast.error(err.message);
+          router.refresh();
+        }
       } else setMessage(th.errors.unexpected);
     } finally {
       setBusy(false);
@@ -315,7 +323,11 @@ export function QuestionEditor(props: EditorProps) {
                 <Switch
                   id={`flag-${k}`}
                   checked={flags[k]}
-                  disabled={readOnly || (k === 'requireNaReason' && !flags.allowNa)}
+                  disabled={
+                    readOnly ||
+                    (k === 'requireNaReason' && !flags.allowNa) ||
+                    (k === 'requireComment' && definition.type === 'TEXT')
+                  }
                   onCheckedChange={(v) => setFlag(k, v)}
                 />
                 <Label htmlFor={`flag-${k}`} className="font-normal">
@@ -385,52 +397,53 @@ export function QuestionEditor(props: EditorProps) {
           </CardContent>
         </Card>
 
-        {!readOnly && (
-          <div className="flex flex-wrap gap-2">
+        {/* each action follows its own permission (PATCH = edit; toggle also needs delete) */}
+        <div className="flex flex-wrap gap-2">
+          {!readOnly && (
             <Button type="submit" disabled={busy}>
               {busy && <Loader2 className="animate-spin" />}
               {th.common.save}
             </Button>
-            {q && props.canCreate && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void duplicate()}
-              >
-                <Copy />
-                Duplicate
-              </Button>
-            )}
-            {q && props.canDelete && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setConfirm('toggle')}
-                >
-                  <Power />
-                  {q.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy || q.usageCount > 0}
-                  onClick={() => setConfirm('delete')}
-                >
-                  <Trash2 />
-                  {th.common.delete}
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+          )}
+          {q && props.canCreate && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void duplicate()}
+            >
+              <Copy />
+              Duplicate
+            </Button>
+          )}
+          {q && props.canEdit && props.canDelete && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirm('toggle')}
+            >
+              <Power />
+              {q.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+            </Button>
+          )}
+          {q && props.canDelete && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || q.usageCount > 0}
+              onClick={() => setConfirm('delete')}
+            >
+              <Trash2 />
+              {th.common.delete}
+            </Button>
+          )}
+        </div>
       </form>
 
       <div className="min-w-0 xl:sticky xl:top-20 xl:self-start">
         <QuestionPreview
-          key={definition.type}
+          key={`${definition.type}-${flags.allowNa}`}
           title={title}
           description={description}
           definition={definition}

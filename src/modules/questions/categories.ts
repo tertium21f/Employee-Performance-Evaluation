@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 import { codeSchema } from '@/lib/codes';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
-import { optionalText, paginationSchema } from '@/lib/list-query';
+import { optionalText, paginationSchema, activeFilter } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { can, type AuthContext } from '@/modules/rbac/policy';
@@ -21,10 +21,7 @@ export const categoryUpdate = z.object({
 });
 export const listCategoriesQuery = paginationSchema.extend({
   search: optionalText,
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
+  active: activeFilter,
 });
 const reorderInput = z.object({ ids: z.array(z.uuid()).min(1) });
 

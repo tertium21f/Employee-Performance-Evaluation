@@ -6,6 +6,7 @@ import {
   duplicateQuestion,
   getQuestion,
   listQuestions,
+  listQuestionsQuery,
   updateQuestion,
 } from '@/modules/questions/service';
 import type { AuthContext } from '@/modules/rbac/policy';
@@ -213,5 +214,43 @@ describe('question service', () => {
     await expect(createQuestion(db, hr, input({ categoryId: closed.id }))).rejects.toMatchObject({
       code: 'VALIDATION',
     });
+  });
+});
+
+describe('question service — review fixes', () => {
+  it('rejects requireComment on TEXT questions (no comment box for free text)', async () => {
+    await expect(
+      createQuestion(
+        db,
+        hr,
+        input({ type: 'TEXT', options: [], isRequired: false, requireComment: true }),
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION', details: { requireComment: expect.any(Array) } });
+    const { id } = await createQuestion(db, hr, input({ requireComment: true }));
+    await expect(updateQuestion(db, hr, id, { version: 1, type: 'TEXT' })).rejects.toMatchObject({
+      code: 'VALIDATION',
+    });
+  });
+
+  it('keeps the copy suffix when the title is already at the 300-character limit', async () => {
+    const { id } = await createQuestion(db, hr, input({ title: 'ก'.repeat(300) }));
+    const copy = await getQuestion(db, (await duplicateQuestion(db, hr, id)).id);
+    expect(copy.title.length).toBeLessThanOrEqual(300);
+    expect(copy.title.endsWith(' (สำเนา)')).toBe(true);
+  });
+
+  it('changing isActive requires question.delete', async () => {
+    const editor = await makeActor(db, ['question.view', 'question.edit']);
+    const { id } = await createQuestion(db, hr, input());
+    await expect(
+      updateQuestion(db, editor, id, { version: 1, isActive: false }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('lists with an already-parsed active filter (pages parse search params first)', async () => {
+    const parsed = listQuestionsQuery.parse({ active: 'true' });
+    await expect(listQuestions(db, parsed)).resolves.toMatchObject({ total: expect.any(Number) });
   });
 });

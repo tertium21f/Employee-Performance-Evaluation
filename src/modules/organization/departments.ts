@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { codeSchema } from '@/lib/codes';
 import type { Prisma } from '@/generated/prisma/client';
 import { AppError, assertUuid, parseInput } from '@/lib/errors';
-import { optionalText, paginationSchema } from '@/lib/list-query';
+import { optionalText, paginationSchema, activeFilter } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import { can, SUPER_PERMISSION, type AuthContext } from '@/modules/rbac/policy';
@@ -28,10 +28,7 @@ export const departmentUpdate = z.object({
 });
 export const listDepartmentsQuery = paginationSchema.extend({
   search: optionalText,
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
+  active: activeFilter,
 });
 
 export interface DepartmentItem {

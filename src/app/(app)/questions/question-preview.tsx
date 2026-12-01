@@ -45,7 +45,7 @@ export function QuestionPreview({
               : {},
         options: definition.options.map((o) => ({
           id: o.key,
-          score: /^\d+(\.\d+)?$/.test(o.score) ? o.score : '0',
+          score: o.score,
         })),
         ...flags,
       });
@@ -95,6 +95,8 @@ export function QuestionPreview({
             </>
           ) : result?.status === 'NA' ? (
             'N/A — ไม่นำมาคิดคะแนน และน้ำหนักจะถูกเกลี่ยให้ข้ออื่นใน Section'
+          ) : !result ? (
+            'กรอกคะแนนของคำถามให้ครบและถูกต้องเพื่อดูตัวอย่างการคิดคะแนน'
           ) : (
             'ยังไม่มีคะแนน'
           )}

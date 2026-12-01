@@ -47,6 +47,12 @@ describe('errorResponse', () => {
     expect((await res.json()).error.code).toBe('CONFLICT');
   });
 
+  it('turns a Prisma foreign-key violation (concurrent delete) into 409', async () => {
+    const res = errorResponse(Object.assign(new Error('FK'), { code: 'P2003' }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('CONFLICT');
+  });
+
   it('turns a Prisma record-not-found into 404', async () => {
     const res = errorResponse(Object.assign(new Error('No record'), { code: 'P2025' }));
     expect(res.status).toBe(404);

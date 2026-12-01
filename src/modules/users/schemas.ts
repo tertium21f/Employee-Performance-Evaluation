@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { activeFilter } from '@/lib/list-query';
 import { usernameSchema } from '@/modules/auth/username';
 
 const dataScope = z.enum(['ALL', 'DEPARTMENTS', 'ASSIGNED']);
@@ -42,9 +43,6 @@ export const listUsersQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().max(100).optional(),
-  active: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
+  active: activeFilter,
 });
 export type ListUsersQuery = z.output<typeof listUsersQuery>;
