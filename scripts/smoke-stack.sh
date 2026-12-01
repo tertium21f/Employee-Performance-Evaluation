@@ -60,6 +60,10 @@ if curl -fsS --max-time 3 http://localhost:3000/api/health > /dev/null 2>&1; the
   echo "app port 3000 must not be published" >&2; exit 1
 fi
 
+echo "==> caddy internal root certificate (docs/deployment.md §3)"
+compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$WORK/root.crt"
+grep -q "BEGIN CERTIFICATE" "$WORK/root.crt"
+
 echo "==> seed (first install)"
 compose exec -T app node_modules/.bin/tsx prisma/seed-base.ts
 

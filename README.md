@@ -19,13 +19,15 @@
 - **Review & Approval (M9):** คิวตรวจของผู้อนุมัติ, เปิดเอกสาร → "กำลังตรวจ" อัตโนมัติ, อนุมัติ (ล็อกผล) / ส่งกลับพร้อมเหตุผล, HR Reopen พร้อมเหตุผล, ไทม์ไลน์ + Revision ทุกครั้งที่ส่ง/ส่งกลับ/Reopen
 - **Evaluation History (M9):** ผลย้อนหลังจาก Snapshot (แผนก/ตำแหน่ง/ผู้ประเมิน/Template ณ วันที่ประเมิน)
 - **Dashboard (M10):** จำนวนตามสถานะ, Completion Rate, คะแนนเฉลี่ย/รายแผนก, Grade Distribution, ความคืบหน้ารายแผนก/รายผู้ประเมิน, รายการเลยกำหนด — ตามสิทธิ์ของผู้ใช้
+- **Administration (M11):** Audit Log (กรอง/รายละเอียดค่าเดิม-ค่าใหม่/Export), System Settings, Grading Scale แบบมีเวอร์ชัน
+- **Deployment (M11):** Docker Compose (db, app, Caddy HTTPS, backup ทุกวัน 02:00) + สคริปต์ Restore ที่ซ้อมได้ — [คู่มือติดตั้ง](docs/deployment.md) · [Backup/Restore](docs/backup-restore.md) · [คู่มือผู้ใช้](docs/user-guide.md)
 - **Reports (M10):** 8 รายงาน (Employee, Department, Completion, Grade, Evaluator Score, Trend, Section, Outstanding) กรอง/เรียง/แบ่งหน้า และ Export Excel (บันทึก Audit)
 
 > ระบบที่ติดตั้งก่อน M9: เพิ่มสิทธิ์ `evaluation.reopen` ให้ Role "Admin / HR" ที่หน้า Roles (seed ไม่แก้ Role ที่มีอยู่แล้ว — D-57)
 
 บัญชีตัวอย่าง (`db:seed:demo`, รหัสผ่าน `Demo@12345`): `hr.demo` (HR), `sup.warehouse` (หัวหน้าคลัง), `approver.demo` (ผู้อนุมัติ) — รอบตัวอย่าง `DEMO-2026` เป็นร่าง: นำ DEMO-002 ออก (หัวหน้าของเขาไม่มีสิทธิ์ประเมิน) แล้วเปิดรอบที่แท็บ "ตรวจความพร้อม"
 
-Phase 2 (ถัดไป): Audit UI, Production deployment + Backup
+Phase 2 (ถัดไป): M12 — E2E ครบทุกเส้นทาง, Security review, Hardening
 
 ## Prerequisites
 
