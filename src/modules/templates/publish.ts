@@ -3,35 +3,12 @@ import { AppError, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import { writeAudit } from '@/modules/audit/service';
 import type { AuthContext } from '@/modules/rbac/policy';
-import { validateTemplate, type TemplateIssueCode } from '@/modules/scoring';
-import { templateIssueText } from './issues';
-import { toScoringTemplate } from './mapping';
-import { getVersion, type VersionDetail } from './versions';
+import { publishIssues } from './issues';
+import { getVersion } from './versions';
 
-export interface PublishIssue {
-  code: TemplateIssueCode;
-  sectionId?: string;
-  questionId?: string;
-  message: string;
-}
+export { publishIssues, type PublishIssue } from './issues';
 
 const versionInput = z.object({ version: z.number().int().min(1) });
-
-/** Weight Validation (Design §8.3) with Thai messages naming the section/question. */
-export function publishIssues(v: VersionDetail): PublishIssue[] {
-  const names = {
-    sections: new Map(v.sections.map((s) => [s.id, s.title])),
-    questions: new Map(
-      v.sections.flatMap((s) => s.questions).map((q) => [q.id, `${q.code} ${q.title}`]),
-    ),
-  };
-  return validateTemplate(toScoringTemplate(v)).map((issue) => ({
-    code: issue.code,
-    ...(issue.sectionId ? { sectionId: issue.sectionId } : {}),
-    ...(issue.questionId ? { questionId: issue.questionId } : {}),
-    message: templateIssueText(issue, names),
-  }));
-}
 
 export async function publishVersion(db: DbClient, actor: AuthContext, id: string, raw: unknown) {
   const input = parseInput(versionInput, raw);

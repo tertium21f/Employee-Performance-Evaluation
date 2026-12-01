@@ -1,4 +1,6 @@
-import type { TemplateIssue, TemplateIssueCode } from '@/modules/scoring';
+import { validateTemplate, type TemplateIssue, type TemplateIssueCode } from '@/modules/scoring';
+import type { QuestionLike } from '@/modules/questions/mapping';
+import { toScoringTemplate } from './mapping';
 
 interface Names {
   sections: Map<string, string>;
@@ -30,4 +32,37 @@ export function templateIssueText(issue: TemplateIssue, names: Names): string {
   const s = (issue.sectionId && names.sections.get(issue.sectionId)) || 'ไม่มีชื่อ';
   const q = (issue.questionId && names.questions.get(issue.questionId)) || 'ไม่มีชื่อ';
   return TEXT[issue.code](issue, s, q);
+}
+
+export interface PublishIssue {
+  code: TemplateIssueCode;
+  sectionId?: string;
+  questionId?: string;
+  message: string;
+}
+
+/** Anything shaped like a version: VersionDetail on the server, the Builder's live snapshot on the client. */
+export interface IssueSource {
+  sections: {
+    id: string;
+    title: string;
+    weight: string;
+    questions: (QuestionLike & { weight: string; code: string; title: string })[];
+  }[];
+}
+
+/** Weight Validation (Design §8.3) with Thai messages naming the section/question. Pure. */
+export function publishIssues(v: IssueSource): PublishIssue[] {
+  const names = {
+    sections: new Map(v.sections.map((s) => [s.id, s.title])),
+    questions: new Map(
+      v.sections.flatMap((s) => s.questions).map((q) => [q.id, `${q.code} ${q.title}`]),
+    ),
+  };
+  return validateTemplate(toScoringTemplate(v)).map((issue) => ({
+    code: issue.code,
+    ...(issue.sectionId ? { sectionId: issue.sectionId } : {}),
+    ...(issue.questionId ? { questionId: issue.questionId } : {}),
+    message: templateIssueText(issue, names),
+  }));
 }
