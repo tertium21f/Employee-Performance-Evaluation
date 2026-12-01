@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  BarChart3,
   Building2,
   CalendarRange,
   ClipboardCheck,
@@ -14,11 +13,9 @@ import {
   KeyRound,
   LayoutDashboard,
   ListChecks,
-  PieChart,
   ScrollText,
   Settings,
   ShieldCheck,
-  TrendingUp,
   UserCog,
   Users,
   type LucideIcon,
@@ -55,9 +52,6 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   reviews: ShieldCheck,
   history: History,
   reportSummary: Gauge,
-  reportDepartment: BarChart3,
-  reportProgress: TrendingUp,
-  reportGrades: PieChart,
   users: Users,
   roles: KeyRound,
   settings: Settings,

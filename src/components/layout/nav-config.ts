@@ -15,9 +15,6 @@ export type NavIconName =
   | 'reviews'
   | 'history'
   | 'reportSummary'
-  | 'reportDepartment'
-  | 'reportProgress'
-  | 'reportGrades'
   | 'users'
   | 'roles'
   | 'settings'
@@ -113,30 +110,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Reports',
     items: [
-      {
-        title: 'Performance Summary',
-        href: '/reports/summary',
-        icon: 'reportSummary',
-        permission: 'report.view',
-      },
-      {
-        title: 'Department Report',
-        href: '/reports/department',
-        icon: 'reportDepartment',
-        permission: 'report.view',
-      },
-      {
-        title: 'Evaluation Progress',
-        href: '/reports/progress',
-        icon: 'reportProgress',
-        permission: 'report.view',
-      },
-      {
-        title: 'Grade Distribution',
-        href: '/reports/grades',
-        icon: 'reportGrades',
-        permission: 'report.view',
-      },
+      { title: 'All Reports', href: '/reports', icon: 'reportSummary', permission: 'report.view' },
     ],
   },
   {

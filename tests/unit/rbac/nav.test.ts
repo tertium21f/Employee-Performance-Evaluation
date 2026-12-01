@@ -18,7 +18,7 @@ describe('visibleNav', () => {
   it('approver sees reviews and reports but not administration', () => {
     const items = hrefs(visibleNav(role('APPROVER')));
     expect(items).toContain('/reviews');
-    expect(items).toContain('/reports/summary');
+    expect(items).toContain('/reports');
     expect(items).not.toContain('/admin/users');
   });
 
@@ -57,7 +57,7 @@ describe('breadcrumbFor', () => {
   it('uses the longest matching prefix', () => {
     expect(breadcrumbFor('/reports/grades')).toEqual([
       { title: 'Reports' },
-      { title: 'Grade Distribution', href: '/reports/grades' },
+      { title: 'All Reports', href: '/reports' },
     ]);
   });
 
