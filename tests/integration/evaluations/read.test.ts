@@ -85,6 +85,14 @@ describe('listMyEvaluations', () => {
     ).toEqual([a]);
   });
 
+  it('offers only "view" once the period is closed', async () => {
+    const w = await makeOpenWorld(db, hr);
+    await closePeriod(db, hr, w.periodId, { version: (await getPeriod(db, w.periodId)).version });
+    const { items } = await listMyEvaluations(db, w.supervisorCtx, {});
+    expect(items.map((i) => i.action)).toEqual(['VIEW', 'VIEW']);
+    expect(items.every((i) => !i.overdue)).toBe(true);
+  });
+
   it('hides evaluations of periods that are still DRAFT', async () => {
     const w = await makeOpenWorld(db, hr, { open: false });
     expect((await listMyEvaluations(db, w.supervisorCtx, {})).total).toBe(0);

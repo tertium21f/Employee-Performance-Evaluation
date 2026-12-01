@@ -68,10 +68,17 @@ export function isAnswered(a: {
   );
 }
 
-const actionFor = (s: EvaluationStatus): MyEvaluationItem['action'] =>
-  s === 'PENDING' ? 'START' : s === 'IN_PROGRESS' || s === 'RETURNED' ? 'CONTINUE' : 'VIEW';
-const isOverdue = (due: Date, s: EvaluationStatus) =>
-  EDITABLE_STATUSES.includes(s) && fromDateOnly(due) < bangkokDateOf(new Date());
+/** Only an open period can be worked on; otherwise every document is view-only. */
+const actionFor = (s: EvaluationStatus, periodOpen: boolean): MyEvaluationItem['action'] =>
+  !periodOpen
+    ? 'VIEW'
+    : s === 'PENDING'
+      ? 'START'
+      : s === 'IN_PROGRESS' || s === 'RETURNED'
+        ? 'CONTINUE'
+        : 'VIEW';
+const isOverdue = (due: Date, s: EvaluationStatus, periodOpen = true) =>
+  periodOpen && EDITABLE_STATUSES.includes(s) && fromDateOnly(due) < bangkokDateOf(new Date());
 
 export async function listMyEvaluations(db: DbClient, ctx: AuthContext, raw: unknown) {
   const q = parseInput(listMyEvaluationsQuery, raw);
@@ -104,7 +111,7 @@ export async function listMyEvaluations(db: DbClient, ctx: AuthContext, raw: unk
           employeeId: true,
           dueDate: true,
           templateVersionId: true,
-          period: { select: { id: true, name: true } },
+          period: { select: { id: true, name: true, status: true } },
           employee: { select: { profileImagePath: true } },
         },
       },
@@ -142,8 +149,8 @@ export async function listMyEvaluations(db: DbClient, ctx: AuthContext, raw: unk
       total: totals.get(r.assignment.templateVersionId) ?? 0,
       lastSavedAt: r.lastSavedAt?.toISOString() ?? null,
       dueDate: fromDateOnly(r.assignment.dueDate),
-      overdue: isOverdue(r.assignment.dueDate, r.status),
-      action: actionFor(r.status),
+      overdue: isOverdue(r.assignment.dueDate, r.status, r.assignment.period.status === 'OPEN'),
+      action: actionFor(r.status, r.assignment.period.status === 'OPEN'),
     }))
     .sort(
       (a, b) =>
@@ -291,7 +298,7 @@ export async function getEvaluationForm(
       name: e.assignment.period.name,
       status: e.assignment.period.status,
       dueDate: fromDateOnly(e.assignment.dueDate),
-      overdue: isOverdue(e.assignment.dueDate, e.status),
+      overdue: isOverdue(e.assignment.dueDate, e.status, e.assignment.period.status === 'OPEN'),
     },
     template: await getVersion(db, e.assignment.templateVersionId),
     answers: Object.fromEntries(e.answers.map((a) => [a.templateQuestionId, toAnswerDraft(a)])),
