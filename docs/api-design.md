@@ -172,3 +172,16 @@ Begin review / Approve / Return ทำได้เฉพาะผู้อนุ
 | GET    | `/api/v1/evaluations/{id}/revisions`              | `evaluation.view`    | —                                                                                                                                              | `{ data: RevisionItem[] }`                                                                                          |
 | GET    | `/api/v1/evaluations/{id}/revisions/{revisionNo}` | `evaluation.view`    | —                                                                                                                                              | `{ data: { revisionNo, trigger, answers, summary, scores } }` (`scores` null เมื่อผู้ประเมินไม่ได้รับอนุญาตให้เห็น); ไม่มี → 404 |
 | GET    | `/api/v1/evaluations/history`                     | `evaluation.view`    | `page, pageSize, search, employeeId, periodId, departmentId (ณ วันที่ประเมิน), status, year`                                                       | list ของ `HistoryItem` จาก Snapshot (ไม่รวม PENDING/CANCELLED)                                                       |
+
+## Endpoints (M10 — Dashboard, Reports, Excel export)
+
+ทุกตัวเลขมาจาก `loadFacts` (ผ่าน `evaluationScopeWhere`, ไม่รวม CANCELLED / Assignment ที่ยกเลิก / รอบ DRAFT; คะแนนที่ผู้ประเมินไม่ได้รับอนุญาตให้เห็นเป็น null และไม่ถูกนับ). Filter ร่วม: `periodId, year, departmentId, positionId` (ณ วันที่ประเมิน), `evaluatorUserId, status, approvedOnly` (`true` = สถิติคะแนนนับเฉพาะ APPROVED, D-62)
+
+| Method | Path                                 | Permission       | Query                                                            | Response                                                                                                                              |
+| ------ | ------------------------------------ | ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/dashboard`                  | `dashboard.view` | Filter ร่วม (`periodId` ว่าง = รอบ OPEN ล่าสุดของผู้ใช้, `all` = ทุกรอบ) | `{ data: { periodId, basis, counts, score, departmentScores, grades, departmentProgress, evaluatorProgress, overdue } }`              |
+| GET    | `/api/v1/reports/filter-options`     | `dashboard.view` | —                                                                | `{ data: { periods, departments, positions, evaluators, years } }` (เฉพาะใน scope)                                                    |
+| GET    | `/api/v1/reports/{type}`             | `report.view`    | Filter ร่วม + `page, pageSize (≤100), sort, dir`                  | `{ data: { type, title, columns, rows, total, page, pageSize, sort, dir, basis, scored } }`; type ไม่รู้จัก → 404; `sort` ไม่ใช่คอลัมน์ → 400 |
+| GET    | `/api/v1/reports/{type}/export.xlsx` | `report.export`  | เหมือนรายงาน (ไม่ตัดหน้า)                                            | ไฟล์ `.xlsx` (`report-<type>-<yyyymmdd>.xlsx`) + audit `REPORT_EXPORT` `{ type, filters, rowCount }`                                   |
+
+`type`: `employee`, `department`, `completion`, `grades`, `evaluator-scores`, `trend` (ไม่ใช้ `periodId`), `sections`, `outstanding`
