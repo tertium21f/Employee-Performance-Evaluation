@@ -43,7 +43,7 @@ async function claim(
   tx: Tx,
   e: LoadedEvaluation,
   action: WorkflowAction,
-  data: Prisma.EvaluationUpdateManyMutationInput = {},
+  data: Prisma.EvaluationUncheckedUpdateManyInput = {},
 ) {
   const claimed = await tx.evaluation.updateMany({
     where: { id: e.id, version: e.version, status: e.status },
