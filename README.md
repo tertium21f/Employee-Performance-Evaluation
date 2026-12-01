@@ -14,9 +14,16 @@
 - **Evaluation:** แบบประเมินของฉัน, ฟอร์มประเมิน (Mobile-first, Auto Save, ตรวจก่อนส่ง, ส่ง → คะแนน/เกรดคิดที่ Backend + Revision)
 - **Admin:** ผู้ใช้, Roles & Permissions, Data Scope, Audit Log (append-only)
 
+## Phase 2 (กำลังพัฒนา)
+
+- **Review & Approval (M9):** คิวตรวจของผู้อนุมัติ, เปิดเอกสาร → "กำลังตรวจ" อัตโนมัติ, อนุมัติ (ล็อกผล) / ส่งกลับพร้อมเหตุผล, HR Reopen พร้อมเหตุผล, ไทม์ไลน์ + Revision ทุกครั้งที่ส่ง/ส่งกลับ/Reopen
+- **Evaluation History (M9):** ผลย้อนหลังจาก Snapshot (แผนก/ตำแหน่ง/ผู้ประเมิน/Template ณ วันที่ประเมิน)
+
+> ระบบที่ติดตั้งก่อน M9: เพิ่มสิทธิ์ `evaluation.reopen` ให้ Role "Admin / HR" ที่หน้า Roles (seed ไม่แก้ Role ที่มีอยู่แล้ว — D-57)
+
 บัญชีตัวอย่าง (`db:seed:demo`, รหัสผ่าน `Demo@12345`): `hr.demo` (HR), `sup.warehouse` (หัวหน้าคลัง), `approver.demo` (ผู้อนุมัติ) — รอบตัวอย่าง `DEMO-2026` เป็นร่าง: นำ DEMO-002 ออก (หัวหน้าของเขาไม่มีสิทธิ์ประเมิน) แล้วเปิดรอบที่แท็บ "ตรวจความพร้อม"
 
-Phase 2 (ถัดไป): Review & Approval, Dashboard/Reports/Excel export, Audit UI, Production deployment + Backup
+Phase 2 (ถัดไป): Dashboard/Reports/Excel export, Audit UI, Production deployment + Backup
 
 ## Prerequisites
 

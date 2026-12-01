@@ -132,6 +132,8 @@ erDiagram
 - `evaluation_revisions`: id, evaluation_id, revision_no, trigger (`SUBMIT|RETURN|REOPEN`), snapshot jsonb (answers + summary + scores), created_by/at
 - `evaluation_reviews`: id, evaluation_id, action (`APPROVE|RETURN|REOPEN`), reason?, actor_user_id, created_at
 - `evaluation_status_history`: id, evaluation_id, from_status, to_status, actor_user_id, reason?, created_at
+- การตรวจ (M9, D-56–D-59): ทุก action claim `evaluations` ด้วย `UPDATE ... WHERE id AND version AND status` หลังล็อกรอบ; Approve ตั้ง `approved_by/at` + `evaluation_reviews` (APPROVE); Return/Reopen สร้าง `evaluation_revisions` (trigger RETURN/REOPEN, คะแนนคัดจาก Revision SUBMIT ล่าสุด) แล้วล้างคอลัมน์คะแนนของ `evaluations`/`evaluation_answers` และลบ `evaluation_section_scores`; Reopen ล้าง `approved_by/at`; status history เก็บเหตุผลเดียวกับ `evaluation_reviews`
+- ประวัติ (M9): อ่านจากคอลัมน์ Snapshot ของ `evaluations` (ชื่อ, แผนก/ตำแหน่ง ณ วันที่ประเมิน, ผู้ประเมิน, Template + version no) — filter แผนกใช้ `evaluations.department_id`
 
 **System**
 
