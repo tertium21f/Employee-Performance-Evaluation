@@ -196,3 +196,21 @@ export async function makePublishedTemplate(db: DbClient, o: { name?: string } =
   });
   return { template, version: published, questions };
 }
+
+/** A bare assignment row (no evaluation) — enough to make a period "used". */
+export async function makeAssignmentRow(db: DbClient, periodId: string) {
+  const [employee, evaluator, tpl] = [
+    await makeEmployee(db),
+    await makeUser(db),
+    await makePublishedTemplate(db),
+  ];
+  return db.evaluationAssignment.create({
+    data: {
+      periodId,
+      employeeId: employee.id,
+      evaluatorUserId: evaluator.id,
+      templateVersionId: tpl.version.id,
+      dueDate: new Date('2026-12-15'),
+    },
+  });
+}
