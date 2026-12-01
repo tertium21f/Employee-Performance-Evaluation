@@ -15,7 +15,7 @@
 
 ```bash
 pnpm install
-cp .env.example .env        # ตั้ง DATABASE_URL, NEXTAUTH_SECRET, INITIAL_ADMIN_PASSWORD
+cp .env.example .env        # ตั้ง DATABASE_URL, NEXTAUTH_SECRET, INITIAL_ADMIN_PASSWORD, UPLOAD_DIR
 pnpm db:migrate
 pnpm db:seed:base           # roles, permissions, grading scale, settings, Super Admin
 ALLOW_DEMO_SEED=1 pnpm db:seed:demo   # (ไม่บังคับ) ข้อมูลตัวอย่าง — ห้ามใช้ใน production

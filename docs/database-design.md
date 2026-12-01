@@ -153,3 +153,11 @@ erDiagram
 ## Integration test database
 
 `tests/integration/global-setup.ts` ลบ schema `public` ใน database ที่ชื่อลงท้าย `_test` เท่านั้น (ตรวจโดย `scripts/assert-test-db.ts`) แล้วรัน `prisma migrate deploy` — ผู้ใช้อนุมัติวิธีนี้แทน `prisma migrate reset` (2026-11-30)
+
+## Organization usage notes (M3)
+
+ไม่มีการเปลี่ยน schema ใน M3
+
+- `employee_supervisors`: เก็บประวัติแบบช่วงเวลา (`effective_from`/`effective_to`); ลิงก์ที่ active คือ `effective_to IS NULL`; หัวหน้าหลักที่ active มีได้ 1 แถวต่อพนักงาน (partial unique index จาก M1)
+- `import_batches.rows` = `{ raw: RawRow[], parsed: ParsedRow[] }` — `raw` คือค่าที่อ่านจากไฟล์ (normalize เป็นข้อความแล้ว) ใช้ตรวจซ้ำตอนยืนยัน; `status` PREVIEW → CONFIRMED
+- `employees.profile_image_path` = path สัมพัทธ์ใต้ `UPLOAD_DIR` (เช่น `employees/<uuid>.webp`) — ไม่ใช้ชื่อไฟล์จากผู้ใช้
