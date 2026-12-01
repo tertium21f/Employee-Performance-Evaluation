@@ -5,6 +5,11 @@
 #        BACKUP_RETENTION_DAYS default 30 (integer ≥ 1)
 #        UPLOAD_DIR            optional — archived as epe-uploads-*.tar.gz when set
 #        BACKUP_NOW            optional — timestamp override (tests)
+#        BACKUP_STATE_DIR      optional — where last-success / last-failure are recorded (health check)
+#
+# BACKUP_DIR must contain the marker file .epe-backup-target, created once by the operator on the
+# backup disk/NAS: an unmounted mount point is an empty folder on the server's own disk, and backing
+# up there would defeat separate storage (final review I1).
 # Files are written with umask 077 (600), as *.partial first, and pruned only after a good backup.
 set -euo pipefail
 umask 077
@@ -13,11 +18,18 @@ fail() { echo "backup failed: $*" >&2; exit 1; }
 
 BACKUP_DIR="${BACKUP_DIR:-}"
 RETENTION="${BACKUP_RETENTION_DAYS:-30}"
-[[ -n "$BACKUP_DIR" ]] || fail "BACKUP_DIR is not set"
-[[ "$BACKUP_DIR" != "/" ]] || fail "BACKUP_DIR must not be /"
-[[ -d "$BACKUP_DIR" ]] || fail "BACKUP_DIR $BACKUP_DIR does not exist (is the backup disk mounted?)"
-[[ -w "$BACKUP_DIR" ]] || fail "BACKUP_DIR $BACKUP_DIR is not writable"
-[[ "$RETENTION" =~ ^[1-9][0-9]*$ ]] || fail "BACKUP_RETENTION_DAYS must be a whole number ≥ 1"
+STATE_DIR="${BACKUP_STATE_DIR:-}"
+record() { if [[ -n "$STATE_DIR" ]]; then mkdir -p "$STATE_DIR" && touch "$STATE_DIR/$1"; fi; }
+[[ -n "$BACKUP_DIR" ]] || { record last-failure; fail "BACKUP_DIR is not set"; }
+[[ -d "$BACKUP_DIR" ]] || { record last-failure; fail "BACKUP_DIR $BACKUP_DIR does not exist (is the backup disk mounted?)"; }
+BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd -P)"
+[[ "$BACKUP_DIR" != "/" ]] || { record last-failure; fail "BACKUP_DIR must not be /"; }
+[[ -f "$BACKUP_DIR/.epe-backup-target" ]] || {
+  record last-failure
+  fail "$BACKUP_DIR has no .epe-backup-target marker — is the NAS/backup disk mounted? (create the marker once on the backup disk: docs/backup-restore.md)"
+}
+[[ -w "$BACKUP_DIR" ]] || { record last-failure; fail "BACKUP_DIR $BACKUP_DIR is not writable"; }
+[[ "$RETENTION" =~ ^[1-9][0-9]*$ ]] || { record last-failure; fail "BACKUP_RETENTION_DAYS must be a whole number ≥ 1"; }
 : "${PGDATABASE:?PGDATABASE is not set}"
 
 chmod 700 "$BACKUP_DIR" 2>/dev/null || echo "warning: could not chmod 700 $BACKUP_DIR" >&2
@@ -25,8 +37,12 @@ STAMP="${BACKUP_NOW:-$(date +%Y%m%d-%H%M%S)}"
 DB_FILE="$BACKUP_DIR/epe-db-$STAMP.dump"
 UP_FILE="$BACKUP_DIR/epe-uploads-$STAMP.tar.gz"
 
-cleanup() { rm -f "$DB_FILE.partial" "$UP_FILE.partial"; }
-trap cleanup EXIT
+finish() {
+  status=$?
+  rm -f "$DB_FILE.partial" "$UP_FILE.partial"
+  if [[ $status -eq 0 ]]; then record last-success; rm -f "${STATE_DIR:-/nonexistent}/last-failure"; else record last-failure; fi
+}
+trap finish EXIT
 
 checksum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" > "$(basename "$1").sha256"); }
 

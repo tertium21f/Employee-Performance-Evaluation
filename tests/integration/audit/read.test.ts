@@ -87,8 +87,11 @@ describe('listAuditLogs', () => {
     );
   });
 
-  it('lists the modules, actions and users that exist', async () => {
+  it('lists the modules, actions and users that exist, without loading every row (final review I4)', async () => {
+    const spy = vi.spyOn(db.auditLog, 'findMany');
     const o = await auditOptions(db);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
     expect(o.modules).toContain(mod);
     expect(o.actions).toEqual(expect.arrayContaining(['X_CREATE', 'X_UPDATE']));
     expect(o.users.map((u) => u.id)).toEqual(expect.arrayContaining([a.userId, b.userId]));

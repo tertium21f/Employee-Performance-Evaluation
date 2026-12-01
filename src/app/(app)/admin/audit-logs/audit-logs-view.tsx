@@ -23,6 +23,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { diffValues } from '@/modules/audit/diff';
+import { auditExportState } from '@/modules/audit/limits';
 import type { AuditItem } from '@/modules/audit/read';
 import { formatThaiDateTime } from '@/modules/evaluations/timeline-format';
 
@@ -131,6 +132,8 @@ export function AuditLogsView({
   const router = useRouter();
   const navigate = useListNavigation(usePathname(), { ...query }, router.push);
   const [open, setOpen] = useState<AuditItem | null>(null);
+  // a 400 behind a download link would be saved as a broken .xlsx: decide before linking (I5)
+  const exportState = auditExportState(result.total);
   const set = (patch: Record<string, string | undefined>) =>
     navigate({ ...patch, page: undefined });
   const exportQs = new URLSearchParams(
@@ -187,14 +190,25 @@ export function AuditLogsView({
           placeholder="ค้นหา Record ID"
           onSearch={(recordId) => set({ recordId: recordId || undefined })}
         />
-        {canExport && (
-          <Button asChild variant="outline" className="min-h-11 md:ml-auto md:min-h-9">
-            <a href={`/api/v1/audit-logs/export.xlsx?${exportQs}`} download>
-              <Download />
-              Export Excel
-            </a>
-          </Button>
-        )}
+        {canExport &&
+          (exportState.allowed ? (
+            <Button asChild variant="outline" className="min-h-11 md:ml-auto md:min-h-9">
+              <a href={`/api/v1/audit-logs/export.xlsx?${exportQs}`} download>
+                <Download />
+                Export Excel
+              </a>
+            </Button>
+          ) : (
+            <div className="grid gap-1 md:ml-auto md:max-w-64">
+              <Button variant="outline" className="min-h-11 md:min-h-9" disabled>
+                <Download />
+                Export Excel
+              </Button>
+              <p className="text-xs text-muted-foreground" data-testid="export-hint">
+                {exportState.hint}
+              </p>
+            </div>
+          ))}
       </div>
 
       <div className="overflow-x-auto rounded-lg border">

@@ -116,17 +116,10 @@ export async function listAuditLogs(db: DbClient, raw: unknown) {
 }
 
 export async function auditOptions(db: DbClient) {
+  // groupBy is a real GROUP BY; findMany({ distinct }) would read every audit row (final review I4)
   const [modules, actions, users] = await Promise.all([
-    db.auditLog.findMany({
-      distinct: ['module'],
-      select: { module: true },
-      orderBy: { module: 'asc' },
-    }),
-    db.auditLog.findMany({
-      distinct: ['action'],
-      select: { action: true },
-      orderBy: { action: 'asc' },
-    }),
+    db.auditLog.groupBy({ by: ['module'], orderBy: { module: 'asc' } }),
+    db.auditLog.groupBy({ by: ['action'], orderBy: { action: 'asc' } }),
     db.user.findMany({
       where: { auditLogs: { some: {} } },
       select: { id: true, displayName: true, username: true },

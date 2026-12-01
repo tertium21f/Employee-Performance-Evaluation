@@ -9,7 +9,7 @@
 
 - Linux (เช่น Ubuntu 24.04) อย่างน้อย 2 vCPU / 4 GB RAM / ดิสก์ 20 GB
 - Docker Engine + Docker Compose plugin (ไม่ใช้ Docker Desktop) — ตรวจด้วย `docker compose version`
-- ดิสก์แยกหรือโฟลเดอร์บน NAS ที่ mount ไว้สำหรับ Backup (เช่น `/mnt/backup/epe`) — ดู [backup-restore.md](backup-restore.md)
+- ดิสก์แยกหรือโฟลเดอร์บน NAS ที่ mount ไว้สำหรับ Backup (เช่น `/mnt/backup/epe`) และสร้างไฟล์ `.epe-backup-target` ในนั้นครั้งเดียว (`sudo touch /mnt/backup/epe/.epe-backup-target`) — ดู [backup-restore.md](backup-restore.md) §2
 - ชื่อเครื่องในเครือข่าย (DNS ภายในหรือไฟล์ hosts ของเครื่องผู้ใช้) เช่น `epe.company.local` ชี้มาที่ IP ของเซิร์ฟเวอร์
 
 ## 2. ติดตั้งครั้งแรก
@@ -22,16 +22,16 @@ chmod 600 .env
 
 แก้ `.env` (ไฟล์นี้มีรหัสผ่าน ห้าม commit หรือส่งต่อ):
 
-| ค่า                                                  | ใส่อะไร                                                                 |
-| --------------------------------------------------- | ---------------------------------------------------------------------- |
-| `APP_DOMAIN`                                        | ชื่อเครื่องที่ผู้ใช้พิมพ์ เช่น `epe.company.local`                                 |
-| `APP_URL`, `NEXTAUTH_URL`                           | `https://` + `APP_DOMAIN`                                              |
-| `NEXTAUTH_SECRET`                                   | สร้างด้วย `openssl rand -base64 32`                                      |
-| `POSTGRES_PASSWORD`                                 | รหัสผ่านยาว ๆ สร้างด้วย `openssl rand -base64 24`                          |
-| `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | บัญชี Super Admin คนแรก (รหัสอย่างน้อย 10 ตัว ระบบบังคับเปลี่ยนตอน login ครั้งแรก) |
-| `TLS_MODE`                                          | `internal` (ใบรับรองจาก CA ภายในของ Caddy) หรือ `files` (ใบรับรองของบริษัท) |
-| `BACKUP_DIR`                                        | path บนดิสก์แยก/NAS ที่มีอยู่แล้ว                                              |
-| `BACKUP_RETENTION_DAYS`                             | เก็บ backup กี่วัน (ค่าเริ่มต้น 30)                                            |
+| ค่า                                                  | ใส่อะไร                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `APP_DOMAIN`                                        | ชื่อเครื่องที่ผู้ใช้พิมพ์ เช่น `epe.company.local`                                                                  |
+| `APP_URL`, `NEXTAUTH_URL`                           | `https://` + `APP_DOMAIN`                                                                               |
+| `NEXTAUTH_SECRET`                                   | สร้างด้วย `openssl rand -base64 32`                                                                       |
+| `POSTGRES_PASSWORD`                                 | สร้างด้วย `openssl rand -hex 24` (ตัวอักษร a-f และตัวเลขเท่านั้น — รหัสถูกใส่ใน URL ของฐานข้อมูล จึงห้ามมี `/ + = @ :`) |
+| `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | บัญชี Super Admin คนแรก (รหัสอย่างน้อย 10 ตัว ระบบบังคับเปลี่ยนตอน login ครั้งแรก)                                  |
+| `TLS_MODE`                                          | `internal` (ใบรับรองจาก CA ภายในของ Caddy) หรือ `files` (ใบรับรองของบริษัท)                                  |
+| `BACKUP_DIR`                                        | path บนดิสก์แยก/NAS ที่มีอยู่แล้ว                                                                               |
+| `BACKUP_RETENTION_DAYS`                             | เก็บ backup กี่วัน (ค่าเริ่มต้น 30)                                                                             |
 
 เริ่มระบบ (migration ของฐานข้อมูลรันอัตโนมัติทุกครั้งที่ `app` เริ่ม):
 

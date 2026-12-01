@@ -15,7 +15,14 @@
 ## 2. ที่เก็บ Backup
 
 - `BACKUP_DIR` ต้องเป็น **ดิสก์แยกหรือ NAS** ที่ mount บนเครื่องเซิร์ฟเวอร์ — Docker volume ไม่ถือเป็น backup เพราะอยู่บนดิสก์เดียวกับระบบ
-- ถ้าโฟลเดอร์ไม่ได้ mount อยู่ service `backup` จะหยุดพร้อมข้อความแจ้ง (ไม่เขียนลงดิสก์ของเซิร์ฟเวอร์แทน)
+- **ทำครั้งเดียวตอนติดตั้ง:** หลัง mount NAS แล้ว สร้างไฟล์ยืนยันว่าเป็นดิสก์ backup จริง (ไฟล์อยู่บน NAS ไม่ใช่บนดิสก์เซิร์ฟเวอร์):
+
+```bash
+sudo touch /mnt/backup/epe/.epe-backup-target
+```
+
+- ถ้า NAS หลุด โฟลเดอร์ mount point ที่เหลือบนดิสก์เซิร์ฟเวอร์จะไม่มีไฟล์นี้: service `backup` ไม่เริ่ม/ไม่สำรอง และแจ้งใน log แทนการเขียนลงดิสก์ของเซิร์ฟเวอร์ — Docker ก็ไม่สร้างโฟลเดอร์ `BACKUP_DIR` ให้เอง (`create_host_path: false`)
+- `docker compose ps` แสดง `backup` เป็น **unhealthy** เมื่อ NAS ไม่ได้ mount, backup ครั้งล่าสุดล้มเหลว หรือไม่มี backup สำเร็จภายใน 26 ชั่วโมง — ตรวจรายละเอียดด้วย `docker compose logs backup`
 - **ไฟล์ไม่เข้ารหัส** (D-69): ไฟล์มีข้อมูลพนักงานและผลประเมิน ให้จำกัดสิทธิ์ที่ NAS เฉพาะผู้ดูแลระบบ และไม่คัดลอกไปเครื่องอื่นโดยไม่จำเป็น
 - แนะนำให้มีสำเนาอีกชุดนอกห้องเซิร์ฟเวอร์ (เช่น NAS อีกตัวหรือ offline disk) ตามนโยบายของบริษัท
 
@@ -33,12 +40,14 @@ cd /mnt/backup/epe && sha256sum -c epe-db-20261201-020000.dump.sha256
 
 ## 4. Restore
 
-`restore.sh` restore ลง **ฐานข้อมูลใหม่** เท่านั้น — ถ้าฐานปลายทางมีตารางอยู่แล้วจะปฏิเสธ และสคริปต์ไม่มีคำสั่งลบฐานข้อมูล ฐานข้อมูลเดิมจึงยังอยู่จนกว่าจะตัดสินใจเอง
+`restore.sh` restore ลง **ฐานข้อมูลใหม่** เท่านั้น — ปฏิเสธฐานที่มีตารางอยู่แล้ว ฐานที่กำลังใช้งาน (`POSTGRES_DB`) และฐานระบบ (`postgres`, `template0`, `template1`) สคริปต์ไม่มีคำสั่งลบฐานข้อมูล ฐานเดิมจึงยังอยู่จนกว่าจะตัดสินใจเอง
 
-1. เลือกไฟล์ที่จะ restore (ดูใน `BACKUP_DIR`) แล้ว restore ลงชื่อใหม่ เช่น `epe_restore_20261201` — สคริปต์ตรวจ checksum แล้วให้พิมพ์ชื่อฐานข้อมูลปลายทางเพื่อยืนยัน:
+ตัวอย่างใช้ backup วันที่ 01/12/2569 (`20261201-020000`) และ `BACKUP_DIR=/mnt/backup/epe`
+
+1. **Restore ฐานข้อมูลและรูปภาพ** ลงชื่อใหม่ — สคริปต์ตรวจ checksum แล้วให้พิมพ์ชื่อฐานข้อมูลปลายทางเพื่อยืนยัน รูปภาพถูกแตกไว้ในโฟลเดอร์ใหม่บน NAS:
 
 ```bash
-docker compose exec -it backup sh -c '. /etc/backup.env && PGDATABASE= restore.sh /backups/epe-db-20261201-020000.dump epe_restore_20261201'
+docker compose exec -it backup sh -c '. /etc/backup.env && restore.sh /backups/epe-db-20261201-020000.dump epe_restore_20261201 --uploads /backups/epe-uploads-20261201-020000.tar.gz --uploads-dir /backups/restore-uploads-20261201'
 ```
 
 2. สคริปต์พิมพ์จำนวนแถวของ `users`, `employees`, `evaluation_periods`, `evaluations`, `audit_logs` — เทียบกับฐานปัจจุบัน:
@@ -53,18 +62,24 @@ docker compose exec db psql -U epe -d epe -c 'SELECT count(*) FROM evaluations'
 docker compose up -d app backup
 ```
 
-4. ตรวจหน้าเว็บและ health; เก็บฐานข้อมูลเดิมไว้อย่างน้อยจนจบรอบประเมิน ก่อนตัดสินใจลบ (การลบต้องได้รับอนุญาตจากผู้รับผิดชอบระบบ)
-
-**รูปภาพ:** restore ไฟล์ uploads ลงโฟลเดอร์ว่าง แล้วคัดลอกเข้า volume ของแอป:
+4. **คัดลอกรูปภาพเข้า volume ของแอป** (จากโฟลเดอร์ในข้อ 1):
 
 ```bash
-docker compose exec -it backup sh -c '. /etc/backup.env && PGDATABASE= restore.sh /backups/epe-db-20261201-020000.dump epe_restore_20261201 --uploads /backups/epe-uploads-20261201-020000.tar.gz --uploads-dir /tmp/uploads-restore'
+docker compose run --rm --no-deps --user root --entrypoint sh -v /mnt/backup/epe/restore-uploads-20261201:/src:ro app -c 'cp -a /src/. /app/data/uploads/ && chown -R app:app /app/data/uploads'
+```
+
+5. ตรวจหน้าเว็บและ health; เก็บฐานข้อมูลเดิมไว้อย่างน้อยจนจบรอบประเมิน ก่อนตัดสินใจลบ (การลบต้องได้รับอนุญาตจากผู้รับผิดชอบระบบ)
+
+**Restore เฉพาะรูปภาพ** (ฐานข้อมูลไม่เสีย): แตกไฟล์ลงโฟลเดอร์ใหม่ แล้วทำข้อ 4:
+
+```bash
+docker compose exec backup sh -c 'restore.sh uploads /backups/epe-uploads-20261201-020000.tar.gz /backups/restore-uploads-20261201'
 ```
 
 ## 5. ซ้อม Restore ทุกเดือน (Checklist)
 
 - [ ] เลือก backup ล่าสุด ตรวจ `sha256sum -c` ผ่าน
-- [ ] restore ลงฐานชื่อ `epe_drill_<yyyymm>` ตามข้อ 4.1 — สำเร็จ ไม่มี error
+- [ ] restore ลงฐานชื่อ `epe_drill_<yyyymm>` ตามข้อ 4.1 (ใช้ `--uploads-dir /backups/drill-uploads-<yyyymm>`) — สำเร็จ ไม่มี error
 - [ ] จำนวนแถวที่สคริปต์พิมพ์ใกล้เคียงฐานปัจจุบัน (ต่างได้เฉพาะงานที่เกิดหลังเวลา backup)
 - [ ] บันทึกผล (วันที่, ไฟล์, เวลาที่ใช้, ผู้ซ้อม) ในสมุดงานของฝ่าย IT
 - [ ] เมื่อจบการซ้อม ลบฐาน `epe_drill_<yyyymm>` ด้วยมือ (เฉพาะฐานที่ใช้ซ้อม):

@@ -79,11 +79,16 @@ services:
       BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
       TZ: Asia/Bangkok
     volumes:
-      # BACKUP_DIR must be a separate disk or NAS mount — a Docker volume is not a backup.
-      - ${BACKUP_DIR:?set BACKUP_DIR in .env (separate disk / NAS)}:/backups
+      # BACKUP_DIR must be a separate disk or NAS mount (with .epe-backup-target) — a Docker volume
+      # is not a backup. Never let Docker create it on the server's own disk.
+      - type: bind
+        source: ${BACKUP_DIR:?set BACKUP_DIR in .env (separate disk / NAS)}
+        target: /backups
+        bind:
+          create_host_path: false
       - uploads:/uploads:ro
     healthcheck:
-      test: ['CMD-SHELL', 'test -w /backups && pgrep crond > /dev/null']
+      test: ['CMD', '/usr/local/bin/backup-healthcheck.sh']
       interval: 60s
       timeout: 5s
       retries: 3

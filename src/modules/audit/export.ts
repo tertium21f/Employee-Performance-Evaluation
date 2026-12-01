@@ -6,7 +6,9 @@ import { buildReportWorkbook } from '@/modules/reports/xlsx';
 import { auditInclude, auditOrder, auditWhere, parseAuditQuery, toAuditItem } from './read';
 import { writeAudit } from './service';
 
-export const AUDIT_EXPORT_LIMIT = 50_000;
+import { AUDIT_EXPORT_LIMIT } from './limits';
+
+export { AUDIT_EXPORT_LIMIT };
 /** Excel refuses cells longer than 32,767 characters. */
 const CELL_MAX = 32_000;
 

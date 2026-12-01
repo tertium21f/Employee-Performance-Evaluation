@@ -59,6 +59,7 @@ beforeAll(async () => {
   const uploads = await mkdtemp(join(tmpdir(), 'epe-uploads-'));
   dirs.push(dir, uploads);
   await writeFile(join(uploads, 'logo.webp'), 'img');
+  await writeFile(join(dir, '.epe-backup-target'), '');
   const r = await backup({
     ...pgEnv(),
     BACKUP_DIR: dir,
@@ -132,6 +133,21 @@ describe('restore.sh', () => {
     await writeFile(bare, await readFile(dump));
     expect((await restore([bare, db, '--confirm', db])).code).not.toBe(0);
     expect(await exists(db)).toBe(false);
+  });
+
+  it('refuses system databases as targets (final review)', async () => {
+    for (const db of ['postgres', 'template1']) {
+      expect((await restore([dump, db, '--confirm', db])).code).not.toBe(0);
+    }
+  });
+
+  it('restores uploads on their own into an empty folder (final review I3)', async () => {
+    const out = join(await mkdtemp(join(tmpdir(), 'epe-up-only-')), 'files');
+    dirs.push(out);
+    const r = await restore(['uploads', uploadsArchive, out]);
+    expect(r.code, r.out).toBe(0);
+    expect(await readdir(out)).toContain('logo.webp');
+    expect((await restore(['uploads', uploadsArchive, out])).code).not.toBe(0);
   });
 
   it('contains no command that drops a database', async () => {
