@@ -47,3 +47,10 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /data/
+
+# deployment smoke test (throwaway secrets)
+.env.smoke
+
+# company TLS certificates are never committed
+/deploy/caddy/certs/*
+!/deploy/caddy/certs/.gitkeep

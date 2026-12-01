@@ -1,5 +1,5 @@
-# Production-style stack for an internal Linux server (Docker Engine + Compose plugin).
-# Caddy (HTTPS) and the backup service are added in M11.
+# Production stack for an internal Linux server (Docker Engine + Compose plugin) — docs/deployment.md.
+# db and app are reachable only on the internal network; users come in through Caddy (HTTPS).
 name: epe
 
 services:
@@ -26,15 +26,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    env_file: .env
+    env_file: ${APP_ENV_FILE:-.env}
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
       DIRECT_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
       UPLOAD_DIR: /app/data/uploads
     volumes:
       - uploads:/app/data/uploads
-    ports:
-      - '127.0.0.1:3000:3000'
+    # No `ports:` — only Caddy talks to the app.
+    expose:
+      - '3000'
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
       interval: 60s
@@ -42,6 +43,53 @@ services:
       start_period: 40s
       retries: 3
 
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
+      TLS_MODE: ${TLS_MODE:-internal}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - ${TLS_CERT_DIR:-./deploy/caddy/certs}:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-epe}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      TZ: Asia/Bangkok
+    volumes:
+      # BACKUP_DIR must be a separate disk or NAS mount — a Docker volume is not a backup.
+      - ${BACKUP_DIR:?set BACKUP_DIR in .env (separate disk / NAS)}:/backups
+      - uploads:/uploads:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'test -w /backups && pgrep crond > /dev/null']
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
 volumes:
   pgdata:
   uploads:
+  caddy_data:
+  caddy_config:

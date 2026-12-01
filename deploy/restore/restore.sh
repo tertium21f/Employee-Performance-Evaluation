@@ -31,7 +31,7 @@ MAINT="${PGMAINTENANCE_DB:-postgres}"
 verify() {
   [[ -f "$1" ]] || fail "file not found: $1"
   [[ -f "$1.sha256" ]] || fail "checksum file not found: $1.sha256"
-  (cd "$(dirname "$1")" && sha256sum --status -c "$(basename "$1").sha256") \
+  (cd "$(dirname "$1")" && sha256sum -c "$(basename "$1").sha256" > /dev/null 2>&1) \
     || fail "checksum does not match: $1 (the file is damaged or was changed)"
 }
 

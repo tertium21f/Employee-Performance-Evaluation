@@ -1,0 +1,18 @@
+# HTTPS entry point for the LAN (Design §14). The app and database are not published.
+{
+	admin off
+}
+
+{$APP_DOMAIN} {
+	import /etc/caddy/tls-{$TLS_MODE:internal}.caddy
+
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:3000
+}

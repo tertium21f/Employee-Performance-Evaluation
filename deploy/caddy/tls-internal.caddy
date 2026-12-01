@@ -1,0 +1,2 @@
+# Caddy's own internal CA: install its root certificate on users' machines (docs/deployment.md).
+tls internal
