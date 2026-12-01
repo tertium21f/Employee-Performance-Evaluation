@@ -67,6 +67,7 @@ export function previewAnswer(q: ScoringQuestion, answer: AnswerDraft): PreviewR
 
 const ISSUE_TEXT: Partial<Record<ScoringIssueCode, string>> = {
   REQUIRED_UNANSWERED: 'คำถามนี้ต้องตอบ',
+  SECTION_ALL_NA: 'ทุกข้อใน Section นี้เป็น N/A — ต้องมีอย่างน้อย 1 ข้อที่ประเมินได้',
   INVALID_ANSWER: 'คำตอบไม่ถูกต้อง (นอกช่วงที่กำหนดหรือไม่ใช่ตัวเลข)',
   NA_NOT_ALLOWED: 'คำถามนี้ไม่อนุญาตให้เลือก N/A',
   NA_REASON_REQUIRED: 'กรุณาระบุเหตุผลที่เลือก N/A',
