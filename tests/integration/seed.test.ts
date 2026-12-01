@@ -142,4 +142,41 @@ describe('seedDemo', () => {
     expect(v.sections.flatMap((s) => s.questions)).toHaveLength(11);
     expect(publishIssues(v)).toEqual([]);
   });
+
+  it('creates the demo period DEMO-2026 with WH participants auto-assigned to sup.warehouse, once', async () => {
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    await seedDemo(db, { nodeEnv: 'development', allowDemo: true });
+    const period = await db.evaluationPeriod.findUniqueOrThrow({
+      where: { code: 'DEMO-2026' },
+      include: { participants: { include: { employee: { include: { department: true } } } } },
+    });
+    expect(period.status).toBe('DRAFT');
+    const wh = await db.employee.findMany({
+      where: { department: { code: 'WH' }, status: 'ACTIVE' },
+    });
+    expect(period.participants.map((p) => p.employeeId).sort()).toEqual(wh.map((e) => e.id).sort());
+    const sup = await db.user.findUniqueOrThrow({ where: { username: 'sup.warehouse' } });
+    const underSup = await db.employeeSupervisor.findMany({
+      where: {
+        supervisorEmployeeId: sup.employeeId!,
+        isPrimary: true,
+        effectiveTo: null,
+        employee: { department: { code: 'WH' } },
+      },
+    });
+    const assignments = await db.evaluationAssignment.findMany({
+      where: { periodId: period.id, isCancelled: false },
+      include: { templateVersion: { include: { template: true } } },
+    });
+    expect(assignments.map((a) => a.employeeId).sort()).toEqual(
+      underSup.map((l) => l.employeeId).sort(),
+    );
+    for (const a of assignments) {
+      expect(a.evaluatorUserId).toBe(sup.id);
+      expect([a.templateVersion.template.code, a.templateVersion.versionNo]).toEqual([
+        'DEMO-PICKER',
+        1,
+      ]);
+    }
+  });
 });

@@ -10,6 +10,9 @@ import { hashPassword } from '@/modules/auth/password';
 import { SETTINGS_DEFAULTS } from '@/modules/settings/schemas';
 import { createPrismaClient, type DbClient } from '@/lib/prisma-client';
 import type { AuthContext } from '@/modules/rbac/policy';
+import { autoAssign } from '@/modules/assignments/service';
+import { createPeriod } from '@/modules/periods/periods';
+import { addParticipants, replaceRules } from '@/modules/periods/setup';
 import { publishVersion } from '@/modules/templates/publish';
 import { createTemplate } from '@/modules/templates/templates';
 import { saveDraftContent } from '@/modules/templates/versions';
@@ -251,23 +254,68 @@ export async function seedDemo(
   });
 
   await seedDemoTemplate(db);
+  await seedDemoPeriod(db);
 }
 
-/** Requirements §4.6 "แบบประเมินพนักงานจัดสินค้า" — Version 1 published through the real services. */
-async function seedDemoTemplate(db: DbClient) {
-  if (await db.evaluationTemplate.findUnique({ where: { code: 'DEMO-PICKER' } })) return;
+async function hrActor(db: DbClient): Promise<AuthContext> {
   const hr = await db.user.findUniqueOrThrow({ where: { username: 'hr.demo' } });
-  const actor: AuthContext = {
+  return {
     userId: hr.id,
     username: hr.username,
     displayName: hr.displayName,
     employeeId: null,
     dataScope: 'ALL',
     departmentIds: [],
-    permissions: new Set(['template.view', 'template.create', 'template.edit', 'template.publish']),
+    permissions: new Set([
+      'template.view',
+      'template.create',
+      'template.edit',
+      'template.publish',
+      'period.view',
+      'period.create',
+      'period.edit',
+      'assignment.create',
+    ]),
     roleCodes: ['HR_ADMIN'],
     mustChangePassword: false,
   };
+}
+
+/** "Annual Evaluation 2026" (DRAFT): WH participants auto-assigned from their primary supervisor. */
+async function seedDemoPeriod(db: DbClient) {
+  if (await db.evaluationPeriod.findUnique({ where: { code: 'DEMO-2026' } })) return;
+  const actor = await hrActor(db);
+  const wh = await db.department.findUniqueOrThrow({ where: { code: 'WH' } });
+  const template = await db.evaluationTemplate.findUniqueOrThrow({
+    where: { code: 'DEMO-PICKER' },
+    include: {
+      versions: { where: { status: 'PUBLISHED' }, orderBy: { versionNo: 'desc' }, take: 1 },
+    },
+  });
+  const { id } = await createPeriod(db, actor, {
+    code: 'DEMO-2026',
+    name: 'Annual Evaluation 2026',
+    year: 2026,
+    performanceStart: '2026-01-01',
+    performanceEnd: '2026-12-31',
+    openDate: '2026-12-01',
+    dueDate: '2026-12-15',
+    approvalDueDate: '2026-12-31',
+    description: 'รอบตัวอย่างสำหรับทดลองใช้งาน',
+  });
+  await replaceRules(db, actor, id, {
+    version: 1,
+    rules: [{ departmentId: wh.id, templateVersionId: template.versions[0]!.id }],
+  });
+  await addParticipants(db, actor, id, { departmentIds: [wh.id] });
+  await autoAssign(db, actor, id, {});
+}
+
+/** Requirements §4.6 "แบบประเมินพนักงานจัดสินค้า" — Version 1 published through the real services. */
+async function seedDemoTemplate(db: DbClient) {
+  if (await db.evaluationTemplate.findUnique({ where: { code: 'DEMO-PICKER' } })) return;
+  const actor = await hrActor(db);
+
   const wh = await db.department.findUniqueOrThrow({ where: { code: 'WH' } });
   const ids = new Map(
     (
