@@ -147,7 +147,10 @@ export async function makeBankQuestion(
 }
 
 /** Template with Version 1 PUBLISHED: sections 40/60 with 1 and 2 rating questions from the bank. */
-export async function makePublishedTemplate(db: DbClient, o: { name?: string } = {}) {
+export async function makePublishedTemplate(
+  db: DbClient,
+  o: { name?: string; requireCommentOnFirst?: boolean } = {},
+) {
   const template = await db.evaluationTemplate.create({
     data: { code: uniqueCode('T'), name: o.name ?? 'แบบประเมินพนักงานจัดสินค้า' },
   });
@@ -177,6 +180,7 @@ export async function makePublishedTemplate(db: DbClient, o: { name?: string } =
             categoryName: src.category.name,
             type: src.type,
             weight: w,
+            requireComment: !!o.requireCommentOnFirst && questions.length === 0,
             options: {
               create: src.options.map((op) => ({
                 sortOrder: op.sortOrder,
