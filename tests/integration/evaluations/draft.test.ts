@@ -191,4 +191,17 @@ describe('saveDraft', () => {
       saveDraft(db, w.supervisorCtx, id, { version: 2, answers: [] }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
+
+  it('a numeric value too large for the column is VALIDATION, not 500 (final review I2)', async () => {
+    const { w, id, q } = await setup();
+    await expect(
+      saveDraft(db, w.supervisorCtx, id, {
+        version: 1,
+        answers: [{ templateQuestionId: q[0]!.id, numericValue: '12345678901' }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+      details: { 'answers.0.numericValue': expect.any(Array) },
+    });
+  });
 });

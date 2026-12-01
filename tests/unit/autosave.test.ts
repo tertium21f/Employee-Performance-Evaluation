@@ -109,4 +109,19 @@ describe('AutoSaver', () => {
     await saver.flush();
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('flush reports whether everything was saved (final review I3)', async () => {
+    let fail = true;
+    const save = vi.fn(async () => {
+      if (fail) throw new Error('network');
+    });
+    const { saver } = make(save);
+    saver.change(1);
+    expect(await saver.flush()).toBe(false);
+    expect(saver.hasUnsaved()).toBe(true);
+    fail = false;
+    expect(await saver.flush()).toBe(true);
+    expect(saver.hasUnsaved()).toBe(false);
+    expect(await saver.flush()).toBe(true);
+  });
 });

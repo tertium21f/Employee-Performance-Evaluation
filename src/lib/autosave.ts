@@ -37,14 +37,21 @@ export class AutoSaver<T> {
     this.timer = setTimeout(() => void this.flush(), this.opts.delayMs);
   }
 
-  async flush(): Promise<void> {
+  /** True while edits exist that the server does not have yet (dirty, saving or failed). */
+  hasUnsaved(): boolean {
+    return this.dirty || this.running !== null;
+  }
+
+  /** Saves now; resolves true when everything reached the server, false after an error or conflict. */
+  async flush(): Promise<boolean> {
     this.clearTimer();
     for (;;) {
       if (this.running) {
         await this.running;
         continue;
       }
-      if (!this.dirty || this.conflict || this.disposed) return;
+      if (this.conflict) return false;
+      if (!this.dirty || this.disposed) return true;
       const payload = this.pending as T;
       this.dirty = false;
       this.opts.onState({ kind: 'saving' });
@@ -72,7 +79,7 @@ export class AutoSaver<T> {
       } finally {
         this.running = null;
       }
-      if (failed) return;
+      if (failed) return false;
     }
   }
 

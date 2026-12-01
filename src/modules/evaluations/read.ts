@@ -6,6 +6,7 @@ import { optionalText, paginationSchema } from '@/lib/list-query';
 import type { DbClient } from '@/lib/prisma-client';
 import { readUpload } from '@/lib/uploads';
 import type { AnswerDraft } from '@/modules/questions/preview';
+import { lockPeriod } from '@/modules/periods/periods';
 import { can, type AuthContext } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
 import { getVersion, type VersionDetail } from '@/modules/templates/versions';
@@ -214,6 +215,19 @@ const READ_ONLY: Partial<Record<EvaluationStatus, string>> = {
   APPROVED: 'แบบประเมินได้รับการอนุมัติแล้ว',
   CANCELLED: 'แบบประเมินนี้ถูกยกเลิก',
 };
+
+/**
+ * Takes M7's period lock for the evaluation's period, so drafts and submits serialise with close,
+ * cancel and assignment changes (final review I1). Unknown ids pass through; loadEvaluation 404s them.
+ */
+export async function lockEvaluationPeriod(tx: Tx, id: string): Promise<void> {
+  assertUuid(id);
+  const e = await tx.evaluation.findUnique({
+    where: { id },
+    select: { assignment: { select: { periodId: true } } },
+  });
+  if (e) await lockPeriod(tx, e.assignment.periodId);
+}
 
 /** Loads an evaluation the viewer may see (else NOT_FOUND) with everything the form needs. */
 export async function loadEvaluation(db: DbClient | Tx, ctx: AuthContext, id: string) {

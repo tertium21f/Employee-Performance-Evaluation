@@ -118,7 +118,21 @@ export function EvaluationForm({
     [template],
   );
 
-  const changed = (next: Payload) => saver.current?.change(next);
+  const latest = useRef<Payload>({ answers: form.answers, summary: form.summary });
+  const changed = (next: Payload) => {
+    latest.current = next;
+    saver.current?.change(next);
+  };
+  /** Everything typed must be on the server before preview or submit (final review I3). */
+  const saveAll = async (): Promise<boolean> => {
+    const s = saver.current!;
+    // a first save turns PENDING/RETURNED into IN_PROGRESS; route it through the saver (one request at a time)
+    if ((status.current === 'PENDING' || status.current === 'RETURNED') && !s.hasUnsaved())
+      s.change(latest.current);
+    const ok = await s.flush();
+    if (!ok && !conflicted.current) toast.error('ยังบันทึกไม่สำเร็จ — ตรวจการเชื่อมต่อแล้วลองอีกครั้ง');
+    return ok && !conflicted.current;
+  };
   const setAnswer = (questionId: string, a: AnswerDraft) => {
     const next = { ...answers, [questionId]: a };
     setAnswers(next);
@@ -169,11 +183,7 @@ export function EvaluationForm({
   const review = async () => {
     setBusy(true);
     try {
-      const s = saver.current!;
-      await s.flush();
-      if (conflicted.current) return;
-      if (status.current === 'PENDING' || status.current === 'RETURNED')
-        await save({ answers, summary });
+      if (!(await saveAll())) return;
       const { data } = await apiFetch<{
         data: EvaluationScoreResult & { summaryIssues: Record<string, string[]> };
       }>(`/api/v1/evaluations/${form.id}/preview-score`, { method: 'POST' });
@@ -192,6 +202,10 @@ export function EvaluationForm({
   const submit = async () => {
     setBusy(true);
     try {
+      if (!(await saveAll())) {
+        setConfirm(null);
+        return;
+      }
       await apiFetch(`/api/v1/evaluations/${form.id}/submit`, {
         method: 'POST',
         json: { version: version.current },

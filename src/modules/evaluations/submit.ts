@@ -7,7 +7,7 @@ import type { GradeItem } from '@/modules/grading';
 import { can, type AuthContext } from '@/modules/rbac/policy';
 import { getSetting } from '@/modules/settings/service';
 import { getVersion } from '@/modules/templates/versions';
-import { loadEvaluation, toAnswerDraft, type LoadedEvaluation } from './read';
+import { loadEvaluation, lockEvaluationPeriod, toAnswerDraft, type LoadedEvaluation } from './read';
 import { canSeeScores } from './scope';
 import { scoreEvaluation, type EvaluationScoreResult } from './score';
 import { TRANSITIONS } from './workflow';
@@ -82,6 +82,7 @@ const submitInput = z.object({ version: z.number().int().min(1) });
 export async function submitEvaluation(db: DbClient, ctx: AuthContext, id: string, raw: unknown) {
   const input = parseInput(submitInput, raw);
   return db.$transaction(async (tx) => {
+    await lockEvaluationPeriod(tx, id);
     const e = await loadEvaluation(tx, ctx, id);
     if (e.assignment.evaluatorUserId !== ctx.userId) throw new AppError('NOT_FOUND');
     if (!can(ctx, 'evaluation.submit')) throw new AppError('FORBIDDEN');

@@ -451,10 +451,19 @@ export async function updateAssignment(db: DbClient, actor: AuthContext, id: str
     });
     if (updated.count === 0) throw new AppError('VERSION_CONFLICT');
     if (a.evaluation) {
-      await tx.evaluation.update({
-        where: { id: a.evaluation.id },
-        data: await snapshotNames(tx, next),
+      // the status read above happened before the period lock: only write if it still holds (final review I1)
+      const allowed: EvaluationStatusValue[] = templateChanged
+        ? ['PENDING']
+        : evaluatorChanged
+          ? EVALUATOR_CHANGEABLE
+          : APPROVER_CHANGEABLE;
+      const written = await tx.evaluation.updateMany({
+        where: { id: a.evaluation.id, status: { in: allowed } },
+        // bump the version so an open form with the old evaluator/template gets a conflict
+        data: { ...(await snapshotNames(tx, next)), version: { increment: 1 } },
       });
+      if (written.count === 0)
+        throw new AppError('CONFLICT', 'สถานะแบบประเมินเปลี่ยนไปแล้ว กรุณาโหลดข้อมูลใหม่');
     }
     await writeAudit(tx, {
       userId: actor.userId,
@@ -507,10 +516,11 @@ export async function cancelAssignment(db: DbClient, actor: AuthContext, id: str
     });
     if (updated.count === 0) throw new AppError('VERSION_CONFLICT');
     if (a.evaluation) {
-      await tx.evaluation.update({
-        where: { id: a.evaluation.id },
+      const written = await tx.evaluation.updateMany({
+        where: { id: a.evaluation.id, status: { in: [...TRANSITIONS.CANCEL.from] } },
         data: { status: TRANSITIONS.CANCEL.to, version: { increment: 1 } },
       });
+      if (written.count === 0) throw new AppError('CONFLICT', 'แบบประเมินถูกส่งไปแล้ว ไม่สามารถยกเลิกได้');
       await tx.evaluationStatusHistory.create({
         data: {
           evaluationId: a.evaluation.id,

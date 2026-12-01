@@ -3,7 +3,13 @@ import type { Prisma } from '@/generated/prisma/client';
 import { AppError, parseInput } from '@/lib/errors';
 import type { DbClient } from '@/lib/prisma-client';
 import type { AuthContext } from '@/modules/rbac/policy';
-import { EDITABLE_STATUSES, loadEvaluation, readOnlyReason, type LoadedEvaluation } from './read';
+import {
+  EDITABLE_STATUSES,
+  loadEvaluation,
+  lockEvaluationPeriod,
+  readOnlyReason,
+  type LoadedEvaluation,
+} from './read';
 import { TRANSITIONS, type EvaluationStatus } from './workflow';
 
 type Tx = Prisma.TransactionClient;
@@ -26,7 +32,7 @@ export const answerInput = z.object({
     .pipe(
       z
         .string()
-        .regex(/^-?\d+(\.\d{1,4})?$/, 'ตัวเลขไม่ถูกต้อง')
+        .regex(/^-?\d{1,10}(\.\d{1,4})?$/, 'ตัวเลขไม่ถูกต้อง')
         .nullable(),
     ),
   booleanValue: z.boolean().nullish(),
@@ -130,6 +136,7 @@ async function writeAnswers(tx: Tx, e: LoadedEvaluation, answers: AnswerInput[])
 export async function saveDraft(db: DbClient, ctx: AuthContext, id: string, raw: unknown) {
   const input = parseInput(draftInput, raw);
   return db.$transaction(async (tx) => {
+    await lockEvaluationPeriod(tx, id);
     const e = await loadEvaluation(tx, ctx, id);
     assertEditable(e, ctx);
     const from = e.status;

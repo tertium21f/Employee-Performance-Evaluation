@@ -108,6 +108,20 @@ test('two tabs: the stale one is told to reload (Review Focus 1); leaving with u
   expect(other.url()).toBe(url);
 });
 
+test('after a failed save, review refuses to go on instead of submitting older data (final review I3)', async ({
+  page,
+}) => {
+  await loginAndWait(page, SUPERVISOR.username, SUPERVISOR.password);
+  await openEvaluation(page, 'DEMO-004');
+  await page.route('**/api/v1/evaluations/*/draft', (route) => route.abort());
+  await level(page, RATINGS[5]!, '1').click();
+  await expect(page.getByTestId('save-status')).toContainText('บันทึกไม่สำเร็จ', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'ตรวจสอบ & ส่ง' }).click();
+  await expect(page.getByText('ยังบันทึกไม่สำเร็จ')).toBeVisible();
+  await expect(page.getByTestId('submit-issues')).toHaveCount(0);
+  await expect(page.getByTestId('submit-summary')).toHaveCount(0);
+});
+
 test("someone else's evaluation is 404 for another supervisor; HR can read but not save (Review Focus 5)", async ({
   browser,
   baseURL,
