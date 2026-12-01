@@ -337,6 +337,12 @@ export async function deleteDraft(db: DbClient, actor: AuthContext, id: string) 
     if (before.status !== 'DRAFT') {
       throw new AppError('CONFLICT', 'ลบได้เฉพาะเวอร์ชันร่าง เวอร์ชันที่เผยแพร่แล้วให้ใช้ Archive แทน');
     }
+    if ((await tx.templateVersion.count({ where: { templateId: before.templateId } })) === 1) {
+      throw new AppError(
+        'CONFLICT',
+        'เวอร์ชันนี้เป็นเวอร์ชันเดียวของแบบประเมิน หากไม่ต้องการแล้วให้ลบแบบประเมินแทน',
+      );
+    }
     await tx.templateVersion.delete({ where: { id } });
     await writeAudit(tx, {
       userId: actor.userId,

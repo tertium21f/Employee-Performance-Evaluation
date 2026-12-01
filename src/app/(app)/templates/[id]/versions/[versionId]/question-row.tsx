@@ -19,7 +19,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { QUESTION_TYPE_LABEL } from '@/modules/questions/labels';
-import type { BuilderAction, BuilderQuestion } from '@/modules/templates/builder-state';
+import {
+  isValidWeight,
+  type BuilderAction,
+  type BuilderQuestion,
+} from '@/modules/templates/builder-state';
 
 const FLAGS = [
   ['isRequired', 'บังคับตอบ'],
@@ -60,17 +64,21 @@ export function QuestionRow({
     q.currentRevision > q.sourceQuestionRevision;
   const update = (patch: Extract<BuilderAction, { type: 'updateQuestion' }>['patch']) =>
     dispatch({ type: 'updateQuestion', key: q.key, patch });
-  const fieldError = [
-    'weight',
-    'unansweredPolicy',
-    'requireNaReason',
-    'requireComment',
-    'sourceQuestionId',
-    'id',
-    'guidance',
-  ]
-    .map(error)
-    .find(Boolean);
+  const badWeight =
+    !text && !isValidWeight(q.weight) ? 'ใส่ตัวเลข 0–100 ทศนิยมไม่เกิน 4 ตำแหน่ง' : undefined;
+  const fieldError =
+    badWeight ??
+    [
+      'weight',
+      'unansweredPolicy',
+      'requireNaReason',
+      'requireComment',
+      'sourceQuestionId',
+      'id',
+      'guidance',
+    ]
+      .map(error)
+      .find(Boolean);
 
   return (
     <li
@@ -134,7 +142,7 @@ export function QuestionRow({
             className="h-9 w-24 text-right tabular-nums"
             value={text ? '0' : q.weight}
             disabled={!editable || text}
-            aria-invalid={!!error('weight')}
+            aria-invalid={!!badWeight || !!error('weight')}
             onChange={(e) => update({ weight: e.target.value })}
           />
           <span className="text-sm text-muted-foreground">%</span>

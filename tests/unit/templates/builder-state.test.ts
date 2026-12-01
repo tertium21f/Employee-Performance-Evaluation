@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   builderReducer,
   fromVersion,
+  isValidWeight,
   toContentBody,
   toSnapshot,
   type BankQuestionForBuilder,
   type BuilderState,
 } from '@/modules/templates/builder-state';
+import { publishIssues } from '@/modules/templates/issues';
 import { weightSums } from '@/modules/templates/mapping';
 import type { VersionDetail, VersionQuestion } from '@/modules/templates/versions';
 
@@ -208,5 +210,29 @@ describe('builder state', () => {
       guidance: null,
       ...flags,
     });
+  });
+
+  it.each(['', '.', '12.', '1e2', '-', 'abc'])(
+    'a half-typed weight %j never crashes the live checks and never passes them (final review C1)',
+    (w) => {
+      let s = fromVersion(version);
+      s = builderReducer(s, { type: 'updateQuestion', key: keyOf(s, 0, 0), patch: { weight: w } });
+      s = builderReducer(s, {
+        type: 'updateSection',
+        key: s.sections[1]!.key,
+        patch: { weight: w },
+      });
+      const snap = toSnapshot(s);
+      expect(() => weightSums(snap)).not.toThrow();
+      expect(() => publishIssues(snap)).not.toThrow();
+      expect(publishIssues(snap).length).toBeGreaterThan(0);
+      expect(isValidWeight(w)).toBe(false);
+    },
+  );
+
+  it('accepts surrounding spaces like the server does', () => {
+    expect(isValidWeight(' 100 ')).toBe(true);
+    expect(isValidWeight('33.3333')).toBe(true);
+    expect(isValidWeight('100.0001')).toBe(false);
   });
 });

@@ -269,14 +269,23 @@ export function toContentBody(s: BuilderState, version: number): DraftContent {
   };
 }
 
+/** Same rule as the server's weightString: 0–100, at most 4 decimals (surrounding spaces allowed). */
+export function isValidWeight(w: string): boolean {
+  const t = w.trim();
+  return /^\d+(\.\d{1,4})?$/.test(t) && Number(t) <= 100;
+}
+
+/** A weight the user is still typing ('', '.', '12.') counts as 0 so the live checks never throw. */
+const safeWeight = (w: string) => (isValidWeight(w) ? w.trim() : '0');
+
 /** Live view for weightSums / publishIssues / previews — keys stand in for ids. */
 export function toSnapshot(s: BuilderState): IssueSource {
   return {
     sections: s.sections.map((x) => ({
       id: x.key,
       title: x.title,
-      weight: x.weight,
-      questions: x.questions.map((q) => ({ ...q, id: q.key })),
+      weight: safeWeight(x.weight),
+      questions: x.questions.map((q) => ({ ...q, id: q.key, weight: safeWeight(q.weight) })),
     })),
   };
 }

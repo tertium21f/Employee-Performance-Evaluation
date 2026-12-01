@@ -146,7 +146,7 @@ export function VersionsTable({
                           Archive
                         </Button>
                       )}
-                      {v.status === 'DRAFT' && canDelete && (
+                      {v.status === 'DRAFT' && canDelete && t.versions.length > 1 && (
                         <Button
                           variant="ghost"
                           size="sm"

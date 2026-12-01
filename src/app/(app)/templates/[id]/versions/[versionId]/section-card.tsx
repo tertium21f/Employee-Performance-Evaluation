@@ -10,7 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import type { BuilderAction, BuilderSection } from '@/modules/templates/builder-state';
+import {
+  isValidWeight,
+  type BuilderAction,
+  type BuilderSection,
+} from '@/modules/templates/builder-state';
 import { QuestionRow } from './question-row';
 import { WeightSum } from './weight-sum';
 
@@ -53,6 +57,7 @@ export function SectionCard({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const textOnly = s.questions.length > 0 && !sum.scored;
   const label = s.title || `Section ${index + 1}`;
+  const badWeight = !isValidWeight(s.weight) ? 'ใส่ตัวเลข 0–100 ทศนิยมไม่เกิน 4 ตำแหน่ง' : undefined;
 
   return (
     <section
@@ -96,7 +101,7 @@ export function SectionCard({
             className="h-9 w-24 text-right tabular-nums"
             value={s.weight}
             disabled={!editable}
-            aria-invalid={!!errors('weight')}
+            aria-invalid={!!badWeight || !!errors('weight')}
             onChange={(e) =>
               dispatch({ type: 'updateSection', key: s.key, patch: { weight: e.target.value } })
             }
@@ -141,8 +146,10 @@ export function SectionCard({
           </div>
         )}
       </div>
-      {(errors('title') || errors('weight')) && (
-        <p className="text-sm text-destructive">{errors('title') ?? errors('weight')}</p>
+      {(badWeight || errors('title') || errors('weight')) && (
+        <p className="text-sm text-destructive">
+          {badWeight ?? errors('title') ?? errors('weight')}
+        </p>
       )}
       {(editable || s.description) && (
         <Textarea

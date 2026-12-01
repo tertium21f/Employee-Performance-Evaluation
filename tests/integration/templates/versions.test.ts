@@ -309,6 +309,15 @@ describe('createVersion / deleteDraft', () => {
     ).toBe(1);
   });
 
+  it('refuses to delete the only version of a template (final review I1)', async () => {
+    const { id, versionId } = await newDraft();
+    await expect(deleteDraft(db, hr, versionId)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('ลบแบบประเมิน'),
+    });
+    expect(await db.templateVersion.count({ where: { templateId: id } })).toBe(1);
+  });
+
   it('deletes a draft but not a published version', async () => {
     const pub = await makePublishedTemplate(db);
     const { id } = await createVersion(db, hr, pub.template.id);

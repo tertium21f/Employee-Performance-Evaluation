@@ -51,6 +51,7 @@ import { SectionCard } from './section-card';
 import { WeightSum } from './weight-sum';
 
 const WIDE = '(min-width: 1280px)';
+const UNSAVED = 'มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการออกจากหน้านี้หรือไม่?';
 function useWide() {
   return useSyncExternalStore(
     (cb) => {
@@ -111,8 +112,26 @@ export function Builder({
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    // Next.js client navigation never fires beforeunload: confirm in-app link clicks too.
+    // Capture phase on document runs before <Link>'s handler, which skips default-prevented clicks.
+    const guardLinks = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+        return;
+      const a = (e.target as Element | null)?.closest('a[href]');
+      if (
+        !(a instanceof HTMLAnchorElement) ||
+        a.target === '_blank' ||
+        a.origin !== location.origin
+      )
+        return;
+      if (!window.confirm(UNSAVED)) e.preventDefault();
+    };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    document.addEventListener('click', guardLinks, true);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', guardLinks, true);
+    };
   }, [dirty]);
 
   const sensors = useSensors(

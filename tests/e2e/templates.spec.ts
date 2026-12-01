@@ -71,6 +71,18 @@ test('HR builds, previews, publishes and versions a template', async ({ page }) 
   await page.reload();
   expect(await order(page)).toEqual(['DEMO-Q-COMM', 'DEMO-Q-RESP', 'DEMO-Q-TEAM']);
 
+  // unsaved edits are not dropped silently by an in-app link (final review I2)
+  await page.getByLabel('น้ำหนัก DEMO-Q-RESP').fill('40');
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByRole('link', { name: 'E2E-TPL' }).click();
+  await expect.poll(() => asked).toContain('ยังไม่ได้บันทึก');
+  expect(page.url()).toBe(builderUrl);
+  await page.reload();
+
   await page.getByRole('link', { name: 'Preview' }).click();
   for (const t of ['การสื่อสาร', 'ความรับผิดชอบ', 'การทำงานร่วมกับผู้อื่น']) {
     await page
