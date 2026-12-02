@@ -40,6 +40,8 @@
 
 ติดตั้ง Docker Desktop แล้วรัน `bash scripts/local-trial.sh` — ได้ระบบครบพร้อมข้อมูลตัวอย่างที่ https://localhost:8443 — ทีละขั้น: [docs/local-trial.md](docs/local-trial.md)
 
+ใช้งานจริงบน Mac ในออฟฟิศ เปิดเฉพาะช่วงประเมิน: `bash scripts/mac-office.sh setup` — [docs/mac-office.md](docs/mac-office.md)
+
 ## Prerequisites
 
 - Node.js 22 (`.nvmrc`), pnpm 10

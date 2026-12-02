@@ -103,4 +103,4 @@ bash scripts/local-trial.sh reset
 | เครือข่ายบริษัทมี proxy ตรวจ HTTPS (build ขึ้น certificate error) | ขอไฟล์ CA ของ proxy จากฝ่ายไอที แล้วรัน `LOCAL_TRIAL_BUILD_CA=/path/to/ca.crt bash scripts/local-trial.sh`             |
 | ลืมรหัส admin                                                | ดูไฟล์ `.local-trial/admin-password.txt` (ถ้าเปลี่ยนรหัสแล้วลืม ใช้ `reset`)                                               |
 
-พร้อมติดตั้งจริงแล้ว: [deployment.md](deployment.md) (Linux) · [deployment-windows-server.md](deployment-windows-server.md) (Windows Server)
+พร้อมติดตั้งจริงแล้ว: [mac-office.md](mac-office.md) (Mac ในออฟฟิศ) · [deployment.md](deployment.md) (Linux) · [deployment-windows-server.md](deployment-windows-server.md) (Windows Server)

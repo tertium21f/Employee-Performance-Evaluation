@@ -57,3 +57,7 @@ next-env.d.ts
 
 # local trial (scripts/local-trial.sh)
 .local-trial/
+
+# office Mac install (scripts/mac-office.sh)
+.office/
+epe-root-ca.crt

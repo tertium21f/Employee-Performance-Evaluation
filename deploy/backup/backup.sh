@@ -48,7 +48,8 @@ checksum() { (cd "$(dirname "$1")" && sha256sum "$(basename "$1")" > "$(basename
 
 pg_dump --format=custom --no-owner --file="$DB_FILE.partial" || fail "pg_dump of $PGDATABASE failed"
 mv "$DB_FILE.partial" "$DB_FILE"
-chmod 600 "$DB_FILE"
+# umask 077 already made it 600; some NAS/external-drive filesystems refuse chmod — warn only
+chmod 600 "$DB_FILE" 2>/dev/null || echo "warning: could not chmod 600 $DB_FILE" >&2
 checksum "$DB_FILE"
 echo "backup ok: $(basename "$DB_FILE") $(du -h "$DB_FILE" | cut -f1)"
 
@@ -56,7 +57,7 @@ if [[ -n "${UPLOAD_DIR:-}" ]]; then
   [[ -d "$UPLOAD_DIR" ]] || fail "UPLOAD_DIR $UPLOAD_DIR does not exist"
   tar -czf "$UP_FILE.partial" -C "$UPLOAD_DIR" . || fail "archiving $UPLOAD_DIR failed"
   mv "$UP_FILE.partial" "$UP_FILE"
-  chmod 600 "$UP_FILE"
+  chmod 600 "$UP_FILE" 2>/dev/null || echo "warning: could not chmod 600 $UP_FILE" >&2
   checksum "$UP_FILE"
   echo "backup ok: $(basename "$UP_FILE") $(du -h "$UP_FILE" | cut -f1)"
 fi
