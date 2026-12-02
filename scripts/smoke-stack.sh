@@ -71,7 +71,10 @@ for leaked in INITIAL_ADMIN_PASSWORD POSTGRES_PASSWORD BACKUP_DIR; do
 done
 
 echo "==> seed (first install) — admin credentials passed for this command only"
-compose exec -T -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" app node_modules/.bin/tsx prisma/seed-base.ts
+# exactly as docs/deployment.md: the value comes from the shell, never from the command line
+export INITIAL_ADMIN_PASSWORD="$ADMIN_PASSWORD"
+compose exec -T -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD app node_modules/.bin/tsx prisma/seed-base.ts
+unset INITIAL_ADMIN_PASSWORD
 
 echo "==> backup now"
 compose exec -T backup sh -c '. /etc/backup.env && /usr/local/bin/backup.sh'

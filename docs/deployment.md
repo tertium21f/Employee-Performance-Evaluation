@@ -45,11 +45,21 @@ docker compose ps
 
 `db`, `app` และ `backup` ต้องเป็น `healthy` (`caddy` ไม่มี health check จึงแสดงเป็น `Up`) แล้วสร้างข้อมูลตั้งต้น (สิทธิ์, Role, เกณฑ์เกรด, ค่าระบบ, Super Admin) — รันครั้งเดียว:
 
+พิมพ์รหัสผ่านเริ่มต้น (อย่างน้อย 10 ตัว — ไม่แสดงบนจอและไม่ติดอยู่ใน shell history):
+
 ```bash
-docker compose exec -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD='<รหัสผ่านเริ่มต้นอย่างน้อย 10 ตัว>' app node_modules/.bin/tsx prisma/seed-base.ts
+read -rs INITIAL_ADMIN_PASSWORD && export INITIAL_ADMIN_PASSWORD
 ```
 
-รหัสผ่านนี้ส่งให้คำสั่ง seed ครั้งเดียว — container ของแอปไม่ได้รับค่านี้ (D-78) และระบบบังคับเปลี่ยนตอน login ครั้งแรก
+```bash
+docker compose exec -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD app node_modules/.bin/tsx prisma/seed-base.ts
+```
+
+```bash
+unset INITIAL_ADMIN_PASSWORD
+```
+
+`-e INITIAL_ADMIN_PASSWORD` (ไม่มี `=`) ส่งค่าจาก shell ให้คำสั่ง seed ครั้งเดียว — container ของแอปไม่ได้รับค่านี้ (D-78) และระบบบังคับเปลี่ยนตอน login ครั้งแรก
 
 เปิด `https://<APP_DOMAIN>` แล้ว login ด้วยชื่อผู้ใช้และรหัสที่ใส่ในคำสั่ง seed แล้วตั้งรหัสผ่านใหม่ จากนั้น:
 
@@ -104,7 +114,8 @@ docker compose up -d --build
 ```
 
 3. ตรวจ `docker compose ps` และ health — migration ใหม่รันอัตโนมัติตอน `app` เริ่ม
-4. ระบบที่ติดตั้งก่อนเวอร์ชันที่มี Reopen (M9): ให้ Super Admin เพิ่มสิทธิ์ `evaluation.reopen` ให้ Role "Admin / HR" ที่หน้า Roles & Permissions (seed ไม่แก้ Role ที่มีอยู่แล้ว)
+4. ระบบที่ติดตั้งก่อน M12: ลบ `INITIAL_ADMIN_*` ออกจาก `.env` (แอปไม่ใช้แล้ว ไม่ควรเก็บรหัสไว้บนดิสก์)
+5. ระบบที่ติดตั้งก่อนเวอร์ชันที่มี Reopen (M9): ให้ Super Admin เพิ่มสิทธิ์ `evaluation.reopen` ให้ Role "Admin / HR" ที่หน้า Roles & Permissions (seed ไม่แก้ Role ที่มีอยู่แล้ว)
 
 ## 6. เครือข่ายที่มี Proxy ตรวจ TLS
 
