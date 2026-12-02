@@ -91,3 +91,33 @@ test('HR cannot change settings or read the audit log, and sees grading read-onl
   await expect(page.getByTestId('grade-table').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'สร้างเวอร์ชันใหม่' })).toHaveCount(0);
 });
+
+// 1×1 transparent PNG
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('uploading a logo keeps unsaved edits in the rest of the form (M12 minor)', async ({
+  page,
+}) => {
+  await loginAndWait(page, E2E_ADMIN.username, E2E_ADMIN.password);
+  await page.goto('/admin/settings');
+  const name = page.getByLabel('ชื่อบริษัท');
+  const saved = await name.inputValue();
+  await name.fill('Unsaved Name Co.');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'logo.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  });
+  await expect(page.getByText('อัปโหลดโลโก้แล้ว')).toBeVisible();
+  await expect(page.getByAltText('โลโก้บริษัท')).toBeVisible(); // the refresh has landed
+  await expect(name).toHaveValue('Unsaved Name Co.');
+  // clean up: remove the logo, then confirm the name was never saved
+  await page.getByRole('button', { name: 'ลบโลโก้' }).click();
+  await expect(page.getByText('ลบโลโก้แล้ว')).toBeVisible();
+  await expect(name).toHaveValue('Unsaved Name Co.');
+  await page.reload();
+  await expect(page.getByLabel('ชื่อบริษัท')).toHaveValue(saved);
+});
