@@ -30,8 +30,8 @@ trap finish EXIT
 
 # the same generator docs/deployment.md tells operators to use (URL-safe: it goes into DATABASE_URL)
 secret() { openssl rand -hex 24; }
+ADMIN_PASSWORD="$(secret)"
 cat > "$ENV_FILE" <<ENV
-APP_ENV_FILE=$ENV_FILE
 APP_DOMAIN=localhost
 APP_URL=https://localhost:8443
 NEXTAUTH_URL=https://localhost:8443
@@ -42,8 +42,6 @@ HTTPS_PORT=8443
 POSTGRES_USER=epe
 POSTGRES_PASSWORD=$(secret)
 POSTGRES_DB=epe
-INITIAL_ADMIN_USERNAME=admin
-INITIAL_ADMIN_PASSWORD=$(secret)
 BACKUP_DIR=$BACKUPS
 BACKUP_RETENTION_DAYS=30
 TZ=Asia/Bangkok
@@ -66,8 +64,14 @@ echo "==> caddy internal root certificate (docs/deployment.md §3)"
 compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$WORK/root.crt"
 grep -q "BEGIN CERTIFICATE" "$WORK/root.crt"
 
-echo "==> seed (first install)"
-compose exec -T app node_modules/.bin/tsx prisma/seed-base.ts
+echo "==> the app sees only what it needs (no admin/db/backup secrets)"
+app_env="$(compose exec -T app env)"
+for leaked in INITIAL_ADMIN_PASSWORD POSTGRES_PASSWORD BACKUP_DIR; do
+  if grep -q "^$leaked=" <<< "$app_env"; then echo "app container must not receive $leaked" >&2; exit 1; fi
+done
+
+echo "==> seed (first install) — admin credentials passed for this command only"
+compose exec -T -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" app node_modules/.bin/tsx prisma/seed-base.ts
 
 echo "==> backup now"
 compose exec -T backup sh -c '. /etc/backup.env && /usr/local/bin/backup.sh'

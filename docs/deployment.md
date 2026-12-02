@@ -28,7 +28,7 @@ chmod 600 .env
 | `APP_URL`, `NEXTAUTH_URL`                           | `https://` + `APP_DOMAIN`                                                                               |
 | `NEXTAUTH_SECRET`                                   | สร้างด้วย `openssl rand -base64 32`                                                                       |
 | `POSTGRES_PASSWORD`                                 | สร้างด้วย `openssl rand -hex 24` (ตัวอักษร a-f และตัวเลขเท่านั้น — รหัสถูกใส่ใน URL ของฐานข้อมูล จึงห้ามมี `/ + = @ :`) |
-| `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | บัญชี Super Admin คนแรก (รหัสอย่างน้อย 10 ตัว ระบบบังคับเปลี่ยนตอน login ครั้งแรก)                                  |
+| `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | ไม่ต้องใส่ใน `.env` บน production — ส่งให้คำสั่ง seed ครั้งแรกเท่านั้น (รหัสอย่างน้อย 10 ตัว)                           |
 | `TLS_MODE`                                          | `internal` (ใบรับรองจาก CA ภายในของ Caddy) หรือ `files` (ใบรับรองของบริษัท)                                  |
 | `BACKUP_DIR`                                        | path บนดิสก์แยก/NAS ที่มีอยู่แล้ว                                                                               |
 | `BACKUP_RETENTION_DAYS`                             | เก็บ backup กี่วัน (ค่าเริ่มต้น 30)                                                                             |
@@ -46,10 +46,12 @@ docker compose ps
 ทุก service ต้องเป็น `healthy` แล้วสร้างข้อมูลตั้งต้น (สิทธิ์, Role, เกณฑ์เกรด, ค่าระบบ, Super Admin) — รันครั้งเดียว:
 
 ```bash
-docker compose exec app node_modules/.bin/tsx prisma/seed-base.ts
+docker compose exec -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD='<รหัสผ่านเริ่มต้นอย่างน้อย 10 ตัว>' app node_modules/.bin/tsx prisma/seed-base.ts
 ```
 
-เปิด `https://<APP_DOMAIN>` แล้ว login ด้วย `INITIAL_ADMIN_USERNAME` และเปลี่ยนรหัสผ่าน จากนั้น:
+รหัสผ่านนี้ส่งให้คำสั่ง seed ครั้งเดียว — container ของแอปไม่ได้รับค่านี้ (D-78) และระบบบังคับเปลี่ยนตอน login ครั้งแรก
+
+เปิด `https://<APP_DOMAIN>` แล้ว login ด้วยชื่อผู้ใช้และรหัสที่ใส่ในคำสั่ง seed แล้วตั้งรหัสผ่านใหม่ จากนั้น:
 
 1. **ตั้งค่าระบบ** (System Settings): ชื่อบริษัท, โลโก้, ทศนิยม, การซ่อนคะแนน
 2. **เกณฑ์เกรด** (Grading Scale): ตรวจหรือสร้างเวอร์ชันใหม่ก่อนเปิดรอบแรก

@@ -26,8 +26,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    env_file: ${APP_ENV_FILE:-.env}
+    # Only what the app needs (D-78): no admin bootstrap password, no backup settings. First-install
+    # seeding passes INITIAL_ADMIN_* to that one command (docs/deployment.md).
     environment:
+      NODE_ENV: production
+      TZ: Asia/Bangkok
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL in .env}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in .env}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
       DIRECT_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
       UPLOAD_DIR: /app/data/uploads
