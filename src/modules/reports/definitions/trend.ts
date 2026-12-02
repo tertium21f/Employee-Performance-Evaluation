@@ -43,7 +43,11 @@ export const trendReport: ReportDefinition = {
             fmtScore(scored.get(f.id)?.finalScore ?? null, precision),
           ]),
         ),
-        change: values.length < 2 ? null : diff(values.at(-1)!, values.at(-2)!, precision),
+        // compare the latest period with the previous scored one; empty while the latest has no score
+        change:
+          values.length < 2 || !scored.get(latest.id)
+            ? null
+            : diff(values.at(-1)!, values.at(-2)!, precision),
       };
     });
     return { columns, rows };

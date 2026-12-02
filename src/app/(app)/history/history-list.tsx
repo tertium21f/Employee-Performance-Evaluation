@@ -82,6 +82,7 @@ export function HistoryList(props: {
     status?: string;
     periodId?: string;
     departmentId?: string;
+    employeeId?: string;
     year?: number;
   };
   periods: { id: string; name: string }[];
@@ -128,6 +129,19 @@ export function HistoryList(props: {
         />
       </div>
 
+      {props.query.employeeId && (
+        <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="employee-filter">
+          แสดงเฉพาะพนักงานคนเดียว
+          {props.items[0] && `: ${props.items[0].employeeName} (${props.items[0].employeeCode})`}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate({ employeeId: undefined, page: 1 })}
+          >
+            ดูทุกคน
+          </Button>
+        </p>
+      )}
       {props.items.length === 0 ? (
         <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
           ไม่พบประวัติการประเมิน

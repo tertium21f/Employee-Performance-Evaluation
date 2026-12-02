@@ -6,6 +6,7 @@ import { writeAudit } from '@/modules/audit/service';
 import { getSetting } from '@/modules/settings/service';
 import { loadFilterOptions } from '@/modules/reports/facts';
 import { reportQuery, runReport } from '@/modules/reports/run';
+import { REPORT_META } from '@/modules/reports/types';
 import { buildReportWorkbook, describeFilters } from '@/modules/reports/xlsx';
 
 /** Design §13: export needs report.export + scope, and every export is audited with its filters. */
@@ -14,7 +15,12 @@ export const GET = withAuth<{ type: string }>(
   async (request, ctx, { type }) => {
     const raw = searchParamsToObject(new URL(request.url).searchParams);
     const result = await runReport(prisma, ctx, type, raw, { all: true });
-    const q = reportQuery.parse(raw);
+    const parsed = reportQuery.parse(raw);
+    // record only the filters this report actually applied (trend ignores periodId)
+    const q = {
+      ...parsed,
+      ...Object.fromEntries((REPORT_META[result.type].ignores ?? []).map((k) => [k, undefined])),
+    };
     const filters = {
       periodId: q.periodId,
       year: q.year,

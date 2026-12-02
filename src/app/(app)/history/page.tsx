@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/db';
 import { searchParamsToObject } from '@/lib/list-query';
+import { keepValid } from '@/lib/query-params';
+import { IgnoredFilters } from '@/components/ignored-filters';
 import { requirePageUser } from '@/modules/auth/session';
 import { historyQuery, listHistory } from '@/modules/evaluations/history';
 import { evaluationScopeWhere } from '@/modules/evaluations/scope';
@@ -8,8 +10,8 @@ import { HistoryList } from './history-list';
 export default async function HistoryPage({ searchParams }: PageProps<'/history'>) {
   const ctx = await requirePageUser('evaluation.view');
   const raw = searchParamsToObject(await searchParams);
-  const parsed = historyQuery.safeParse(raw);
-  const q = parsed.success ? parsed.data : historyQuery.parse({});
+  const { query: valid, dropped } = keepValid(historyQuery, raw);
+  const q = historyQuery.parse(valid);
   const visible = {
     AND: [
       evaluationScopeWhere(ctx),
@@ -36,6 +38,7 @@ export default async function HistoryPage({ searchParams }: PageProps<'/history'
         <h1 className="text-2xl font-semibold tracking-tight">ประวัติการประเมิน</h1>
         <p className="text-sm text-muted-foreground">ผลการประเมินย้อนหลัง แสดงข้อมูล ณ วันที่ประเมิน</p>
       </div>
+      <IgnoredFilters keys={dropped} />
       <HistoryList
         items={items}
         total={total}
@@ -46,6 +49,7 @@ export default async function HistoryPage({ searchParams }: PageProps<'/history'
           status: q.status,
           periodId: q.periodId,
           departmentId: q.departmentId,
+          employeeId: q.employeeId,
           year: q.year,
         }}
         periods={periods}

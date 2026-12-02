@@ -1,10 +1,12 @@
 import { getSessionUser } from '@/modules/auth/session';
-import { can, type AuthContext } from '@/modules/rbac/policy';
+import { can, canAny, type AuthContext } from '@/modules/rbac/policy';
 import { AppError } from './errors';
 import { assertSameOrigin, errorResponse } from './http';
 
 export interface RouteOptions {
   permission?: string;
+  /** passes when the user has any one of these (e.g. dashboard or report viewers) */
+  anyPermission?: readonly string[];
   /** Routes a user must reach while `mustChangePassword` is set (change-password only). */
   allowPasswordChange?: boolean;
 }
@@ -22,6 +24,8 @@ export function withAuth<P = Record<string, never>>(options: RouteOptions, handl
         throw new AppError('PASSWORD_CHANGE_REQUIRED');
       }
       if (options.permission && !can(ctx, options.permission)) throw new AppError('FORBIDDEN');
+      if (options.anyPermission && !canAny(ctx, options.anyPermission))
+        throw new AppError('FORBIDDEN');
       return await handler(request, ctx, await route.params);
     } catch (e) {
       return errorResponse(e);

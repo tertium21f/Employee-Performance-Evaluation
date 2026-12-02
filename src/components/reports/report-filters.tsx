@@ -36,6 +36,10 @@ function Pick({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>{all}</SelectItem>
+        {value && !options.some((o) => o.value === value) && (
+          // a value from the URL that is not among the viewer's choices: show it so it can be cleared
+          <SelectItem value={value}>(ไม่อยู่ในสิทธิ์ของคุณ)</SelectItem>
+        )}
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}
@@ -46,7 +50,10 @@ function Pick({
   );
 }
 
-/** Filters shared by the dashboard and every report; values live in the URL. */
+/**
+ * Filters shared by the dashboard and every report; values live in the URL. A select with one
+ * choice is hidden — unless the URL already filters on it, so the user can see and clear it.
+ */
 export function ReportFilters({
   options,
   query,
@@ -76,7 +83,7 @@ export function ReportFilters({
           onChange={(periodId) => onChange({ periodId: periodId ?? periodAllValue })}
         />
       )}
-      {options.years.length > 1 && (
+      {(options.years.length > 1 || !!query.year) && (
         <Pick
           label="ปี"
           value={query.year}
@@ -85,7 +92,7 @@ export function ReportFilters({
           onChange={(year) => onChange({ year })}
         />
       )}
-      {options.departments.length > 1 && (
+      {(options.departments.length > 1 || !!query.departmentId) && (
         <Pick
           label="แผนก"
           value={query.departmentId}
@@ -94,7 +101,7 @@ export function ReportFilters({
           onChange={(departmentId) => onChange({ departmentId })}
         />
       )}
-      {options.positions.length > 1 && (
+      {(options.positions.length > 1 || !!query.positionId) && (
         <Pick
           label="ตำแหน่ง"
           value={query.positionId}
@@ -103,7 +110,7 @@ export function ReportFilters({
           onChange={(positionId) => onChange({ positionId })}
         />
       )}
-      {options.evaluators.length > 1 && (
+      {(options.evaluators.length > 1 || !!query.evaluatorUserId) && (
         <Pick
           label="ผู้ประเมิน"
           value={query.evaluatorUserId}
