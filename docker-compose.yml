@@ -1,0 +1,106 @@
+# Production stack for an internal Linux server (Docker Engine + Compose plugin) — docs/deployment.md.
+# db and app are reachable only on the internal network; users come in through Caddy (HTTPS).
+name: epe
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-epe}
+      TZ: Asia/Bangkok
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No `ports:` — the database is reachable only on the internal compose network.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Only what the app needs (D-78): no admin bootstrap password, no backup settings. First-install
+    # seeding passes INITIAL_ADMIN_* to that one command (docs/deployment.md).
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Bangkok
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL in .env}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
+      DIRECT_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-epe}
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - uploads:/app/data/uploads
+    # No `ports:` — only Caddy talks to the app.
+    expose:
+      - '3000'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
+      interval: 60s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env}
+      TLS_MODE: ${TLS_MODE:-internal}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - ${TLS_CERT_DIR:-./deploy/caddy/certs}:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/backup/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-epe}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      TZ: Asia/Bangkok
+    volumes:
+      # BACKUP_DIR must be a separate disk or NAS mount (with .epe-backup-target) — a Docker volume
+      # is not a backup. Never let Docker create it on the server's own disk.
+      - type: bind
+        source: ${BACKUP_DIR:?set BACKUP_DIR in .env (separate disk / NAS)}
+        target: /backups
+        bind:
+          create_host_path: false
+      - uploads:/uploads:ro
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/backup-healthcheck.sh']
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

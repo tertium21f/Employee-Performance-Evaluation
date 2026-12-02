@@ -1,0 +1,859 @@
+// Employee Performance Evaluation System — see docs/database-design.md
+// Conventions: models PascalCase singular mapped to snake_case plural tables; uuid v7 keys;
+// timestamps are timestamptz (UTC); scores and weights are Decimal(9,4).
+// created_by / updated_by columns hold user ids without FK (kept as audit trail even if a user
+// is later deactivated); everything that history depends on uses onDelete: Restrict.
+// Partial unique indexes, CHECKs and triggers live in the `guards` migration (raw SQL).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum DataScope {
+  ALL
+  DEPARTMENTS
+  ASSIGNED
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  INACTIVE
+  RESIGNED
+}
+
+enum QuestionType {
+  RATING
+  NUMERIC
+  YES_NO
+  SINGLE_CHOICE
+  TEXT
+}
+
+enum UnansweredPolicy {
+  EXCLUDE
+  ZERO
+}
+
+enum TemplateStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PeriodStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum EvaluatorType {
+  PRIMARY
+  ADDITIONAL
+  SELF
+  PEER
+}
+
+enum EvaluationStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  RETURNED
+  APPROVED
+  CANCELLED
+}
+
+enum RevisionTrigger {
+  SUBMIT
+  RETURN
+  REOPEN
+}
+
+enum ReviewAction {
+  APPROVE
+  RETURN
+  REOPEN
+}
+
+enum ImportStatus {
+  PREVIEW
+  CONFIRMED
+  EXPIRED
+}
+
+// ───────────────────── Identity & Access ─────────────────────
+
+model User {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  username           String    @unique
+  displayName        String    @map("display_name")
+  email              String?
+  passwordHash       String    @map("password_hash")
+  employeeId         String?   @unique @map("employee_id") @db.Uuid
+  isActive           Boolean   @default(true) @map("is_active")
+  dataScope          DataScope @default(ASSIGNED) @map("data_scope")
+  sessionVersion     Int       @default(1) @map("session_version")
+  lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt  DateTime? @map("password_changed_at") @db.Timestamptz(3)
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById        String?   @map("created_by") @db.Uuid
+  updatedById        String?   @map("updated_by") @db.Uuid
+
+  employee            Employee?                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  roles               UserRole[]
+  departmentScopes    UserDepartmentScope[]
+  defaultApproverOf   Department[]              @relation("DepartmentDefaultApprover")
+  evaluatorOf         EvaluationAssignment[]    @relation("AssignmentEvaluator")
+  approverOf          EvaluationAssignment[]    @relation("AssignmentApprover")
+  approvedEvaluations Evaluation[]              @relation("EvaluationApprovedBy")
+  reviews             EvaluationReview[]
+  statusChanges       EvaluationStatusHistory[]
+  revisions           EvaluationRevision[]
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid(7)) @db.Uuid
+  code        String @unique
+  module      String
+  action      String
+  description String
+
+  roles RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model UserRole {
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserDepartmentScope {
+  userId       String @map("user_id") @db.Uuid
+  departmentId String @map("department_id") @db.Uuid
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([userId, departmentId])
+  @@index([departmentId])
+  @@map("user_department_scopes")
+}
+
+model LoginAttempt {
+  id          BigInt   @id @default(autoincrement())
+  key         String
+  success     Boolean
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(3)
+
+  @@index([key, attemptedAt])
+  @@map("login_attempts")
+}
+
+// ───────────────────── Organization ─────────────────────
+
+model Department {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  code                  String   @unique
+  name                  String
+  sortOrder             Int      @default(0) @map("sort_order")
+  isActive              Boolean  @default(true) @map("is_active")
+  defaultApproverUserId String?  @map("default_approver_user_id") @db.Uuid
+  version               Int      @default(1)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById           String?  @map("created_by") @db.Uuid
+  updatedById           String?  @map("updated_by") @db.Uuid
+
+  defaultApprover User?                 @relation("DepartmentDefaultApprover", fields: [defaultApproverUserId], references: [id], onDelete: SetNull)
+  positions       Position[]
+  employees       Employee[]
+  userScopes      UserDepartmentScope[]
+  questions       QuestionDepartment[]
+  templates       TemplateDepartment[]
+  periodRules     PeriodTemplateRule[]
+
+  @@map("departments")
+}
+
+model Position {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  code         String   @unique
+  name         String
+  departmentId String?  @map("department_id") @db.Uuid
+  sortOrder    Int      @default(0) @map("sort_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById  String?  @map("created_by") @db.Uuid
+  updatedById  String?  @map("updated_by") @db.Uuid
+
+  department  Department?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  employees   Employee[]
+  questions   QuestionPosition[]
+  templates   TemplatePosition[]
+  periodRules PeriodTemplateRule[]
+
+  @@index([departmentId])
+  @@map("positions")
+}
+
+model Employee {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  employeeCode     String           @unique @map("employee_code")
+  firstName        String           @map("first_name")
+  lastName         String           @map("last_name")
+  nickname         String?
+  departmentId     String           @map("department_id") @db.Uuid
+  positionId       String           @map("position_id") @db.Uuid
+  startDate        DateTime         @map("start_date") @db.Date
+  endDate          DateTime?        @map("end_date") @db.Date
+  status           EmploymentStatus @default(ACTIVE)
+  profileImagePath String?          @map("profile_image_path")
+  remarks          String?
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById      String?          @map("created_by") @db.Uuid
+  updatedById      String?          @map("updated_by") @db.Uuid
+
+  department           Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position             Position               @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  user                 User?
+  supervisors          EmployeeSupervisor[]   @relation("Subordinate")
+  subordinates         EmployeeSupervisor[]   @relation("Supervisor")
+  assignments          EvaluationAssignment[]
+  periodParticipations PeriodParticipant[]
+
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([status])
+  @@index([employeeCode(ops: raw("gin_trgm_ops"))], type: Gin, map: "employees_code_trgm_idx")
+  @@map("employees")
+}
+
+model EmployeeSupervisor {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  employeeId           String    @map("employee_id") @db.Uuid
+  supervisorEmployeeId String    @map("supervisor_employee_id") @db.Uuid
+  isPrimary            Boolean   @default(false) @map("is_primary")
+  effectiveFrom        DateTime  @default(now()) @map("effective_from") @db.Timestamptz(3)
+  effectiveTo          DateTime? @map("effective_to") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById          String?   @map("created_by") @db.Uuid
+
+  employee   Employee @relation("Subordinate", fields: [employeeId], references: [id], onDelete: Restrict)
+  supervisor Employee @relation("Supervisor", fields: [supervisorEmployeeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@index([supervisorEmployeeId])
+  @@map("employee_supervisors")
+}
+
+model ImportBatch {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  type        String
+  status      ImportStatus @default(PREVIEW)
+  fileName    String       @map("file_name")
+  rows        Json
+  createdById String       @map("created_by") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime     @map("expires_at") @db.Timestamptz(3)
+
+  @@index([createdById, createdAt])
+  @@map("import_batches")
+}
+
+// ───────────────────── Question Bank ─────────────────────
+
+model QuestionCategory {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique
+  name        String
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById String?  @map("created_by") @db.Uuid
+  updatedById String?  @map("updated_by") @db.Uuid
+
+  questions Question[]
+
+  @@map("question_categories")
+}
+
+model Question {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  code             String           @unique
+  title            String
+  description      String?
+  categoryId       String           @map("category_id") @db.Uuid
+  type             QuestionType
+  /// Type-specific settings validated by Zod (numeric min/max, yes/no scores)
+  config           Json             @default("{}")
+  isRequired       Boolean          @default(true) @map("is_required")
+  unansweredPolicy UnansweredPolicy @default(EXCLUDE) @map("unanswered_policy")
+  allowNa          Boolean          @default(false) @map("allow_na")
+  requireNaReason  Boolean          @default(false) @map("require_na_reason")
+  requireComment   Boolean          @default(false) @map("require_comment")
+  isActive         Boolean          @default(true) @map("is_active")
+  revision         Int              @default(1)
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById      String?          @map("created_by") @db.Uuid
+  updatedById      String?          @map("updated_by") @db.Uuid
+
+  category          QuestionCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  options           QuestionOption[]
+  departments       QuestionDepartment[]
+  positions         QuestionPosition[]
+  templateQuestions TemplateQuestion[]
+
+  @@index([categoryId])
+  @@index([type])
+  @@index([isActive])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  questionId  String  @map("question_id") @db.Uuid
+  sortOrder   Int     @map("sort_order")
+  valueLabel  String  @map("value_label")
+  description String?
+  score       Decimal @db.Decimal(9, 4)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, sortOrder])
+  @@map("question_options")
+}
+
+model QuestionDepartment {
+  questionId   String @map("question_id") @db.Uuid
+  departmentId String @map("department_id") @db.Uuid
+
+  question   Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([questionId, departmentId])
+  @@index([departmentId])
+  @@map("question_departments")
+}
+
+model QuestionPosition {
+  questionId String @map("question_id") @db.Uuid
+  positionId String @map("position_id") @db.Uuid
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  position Position @relation(fields: [positionId], references: [id], onDelete: Restrict)
+
+  @@id([questionId, positionId])
+  @@index([positionId])
+  @@map("question_positions")
+}
+
+// ───────────────────── Templates ─────────────────────
+
+model EvaluationTemplate {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById String?  @map("created_by") @db.Uuid
+  updatedById String?  @map("updated_by") @db.Uuid
+
+  versions    TemplateVersion[]
+  departments TemplateDepartment[]
+  positions   TemplatePosition[]
+
+  @@map("evaluation_templates")
+}
+
+model TemplateDepartment {
+  templateId   String @map("template_id") @db.Uuid
+  departmentId String @map("department_id") @db.Uuid
+
+  template   EvaluationTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  department Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([templateId, departmentId])
+  @@index([departmentId])
+  @@map("template_departments")
+}
+
+model TemplatePosition {
+  templateId String @map("template_id") @db.Uuid
+  positionId String @map("position_id") @db.Uuid
+
+  template EvaluationTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  position Position           @relation(fields: [positionId], references: [id], onDelete: Restrict)
+
+  @@id([templateId, positionId])
+  @@index([positionId])
+  @@map("template_positions")
+}
+
+model TemplateVersion {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  templateId            String         @map("template_id") @db.Uuid
+  versionNo             Int            @map("version_no")
+  status                TemplateStatus @default(DRAFT)
+  name                  String
+  description           String?
+  evaluatorInstructions String?        @map("evaluator_instructions")
+  totalScore            Decimal        @default(100) @map("total_score") @db.Decimal(9, 4)
+  publishedAt           DateTime?      @map("published_at") @db.Timestamptz(3)
+  publishedById         String?        @map("published_by") @db.Uuid
+  version               Int            @default(1)
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById           String?        @map("created_by") @db.Uuid
+  updatedById           String?        @map("updated_by") @db.Uuid
+
+  template    EvaluationTemplate     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  sections    TemplateSection[]
+  periodRules PeriodTemplateRule[]
+  assignments EvaluationAssignment[]
+
+  @@unique([templateId, versionNo])
+  @@index([status])
+  @@map("template_versions")
+}
+
+model TemplateSection {
+  id                String  @id @default(uuid(7)) @db.Uuid
+  templateVersionId String  @map("template_version_id") @db.Uuid
+  sortOrder         Int     @map("sort_order")
+  title             String
+  description       String?
+  weight            Decimal @db.Decimal(9, 4)
+
+  templateVersion TemplateVersion          @relation(fields: [templateVersionId], references: [id], onDelete: Cascade)
+  questions       TemplateQuestion[]
+  sectionScores   EvaluationSectionScore[]
+
+  @@index([templateVersionId, sortOrder])
+  @@map("template_sections")
+}
+
+model TemplateQuestion {
+  id                     String           @id @default(uuid(7)) @db.Uuid
+  sectionId              String           @map("section_id") @db.Uuid
+  sortOrder              Int              @map("sort_order")
+  sourceQuestionId       String?          @map("source_question_id") @db.Uuid
+  sourceQuestionRevision Int?             @map("source_question_revision")
+  code                   String
+  title                  String
+  description            String?
+  guidance               String?
+  categoryName           String?          @map("category_name")
+  type                   QuestionType
+  config                 Json             @default("{}")
+  weight                 Decimal          @db.Decimal(9, 4)
+  isRequired             Boolean          @default(true) @map("is_required")
+  unansweredPolicy       UnansweredPolicy @default(EXCLUDE) @map("unanswered_policy")
+  allowNa                Boolean          @default(false) @map("allow_na")
+  requireNaReason        Boolean          @default(false) @map("require_na_reason")
+  requireComment         Boolean          @default(false) @map("require_comment")
+
+  section        TemplateSection          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sourceQuestion Question?                @relation(fields: [sourceQuestionId], references: [id], onDelete: Restrict)
+  options        TemplateQuestionOption[]
+  answers        EvaluationAnswer[]
+
+  @@index([sectionId, sortOrder])
+  @@index([sourceQuestionId])
+  @@map("template_questions")
+}
+
+model TemplateQuestionOption {
+  id                 String  @id @default(uuid(7)) @db.Uuid
+  templateQuestionId String  @map("template_question_id") @db.Uuid
+  sortOrder          Int     @map("sort_order")
+  valueLabel         String  @map("value_label")
+  description        String?
+  score              Decimal @db.Decimal(9, 4)
+
+  templateQuestion TemplateQuestion   @relation(fields: [templateQuestionId], references: [id], onDelete: Cascade)
+  answers          EvaluationAnswer[]
+
+  @@unique([templateQuestionId, sortOrder])
+  @@map("template_question_options")
+}
+
+// ───────────────────── Grading ─────────────────────
+
+model GradingScale {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  versions GradingScaleVersion[]
+
+  @@map("grading_scales")
+}
+
+model GradingScaleVersion {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  scaleId     String   @map("scale_id") @db.Uuid
+  versionNo   Int      @map("version_no")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById String?  @map("created_by") @db.Uuid
+
+  scale       GradingScale       @relation(fields: [scaleId], references: [id], onDelete: Restrict)
+  items       GradingScaleItem[]
+  periods     EvaluationPeriod[]
+  evaluations Evaluation[]
+
+  @@unique([scaleId, versionNo])
+  @@map("grading_scale_versions")
+}
+
+model GradingScaleItem {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  versionId    String  @map("version_id") @db.Uuid
+  sortOrder    Int     @map("sort_order")
+  code         String
+  label        String
+  minScore     Decimal @map("min_score") @db.Decimal(9, 4)
+  minInclusive Boolean @map("min_inclusive")
+
+  version GradingScaleVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, sortOrder])
+  @@unique([versionId, code])
+  @@map("grading_scale_items")
+}
+
+// ───────────────────── Periods & Assignments ─────────────────────
+
+model EvaluationPeriod {
+  id                      String       @id @default(uuid(7)) @db.Uuid
+  code                    String       @unique
+  name                    String
+  year                    Int
+  performanceStart        DateTime     @map("performance_start") @db.Date
+  performanceEnd          DateTime     @map("performance_end") @db.Date
+  openDate                DateTime     @map("open_date") @db.Date
+  dueDate                 DateTime     @map("due_date") @db.Date
+  approvalDueDate         DateTime     @map("approval_due_date") @db.Date
+  description             String?
+  status                  PeriodStatus @default(DRAFT)
+  /// Pinned when the period is opened
+  gradingScaleVersionId   String?      @map("grading_scale_version_id") @db.Uuid
+  scoreVisibleToEvaluator Boolean?     @map("score_visible_to_evaluator")
+  version                 Int          @default(1)
+  createdAt               DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById             String?      @map("created_by") @db.Uuid
+  updatedById             String?      @map("updated_by") @db.Uuid
+
+  gradingScaleVersion GradingScaleVersion?   @relation(fields: [gradingScaleVersionId], references: [id], onDelete: Restrict)
+  rules               PeriodTemplateRule[]
+  assignments         EvaluationAssignment[]
+  participants        PeriodParticipant[]
+
+  @@index([year])
+  @@index([status])
+  @@map("evaluation_periods")
+}
+
+/// Employees selected for a period, even before an evaluator/template could be assigned (D-47)
+model PeriodParticipant {
+  periodId   String   @map("period_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  addedAt    DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+  addedById  String?  @map("added_by") @db.Uuid
+
+  period   EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  employee Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@id([periodId, employeeId])
+  @@index([employeeId])
+  @@map("period_participants")
+}
+
+model PeriodTemplateRule {
+  id                String  @id @default(uuid(7)) @db.Uuid
+  periodId          String  @map("period_id") @db.Uuid
+  departmentId      String? @map("department_id") @db.Uuid
+  positionId        String? @map("position_id") @db.Uuid
+  templateVersionId String  @map("template_version_id") @db.Uuid
+  priority          Int     @default(0)
+
+  period          EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  department      Department?      @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  position        Position?        @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  templateVersion TemplateVersion  @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+
+  @@index([periodId])
+  @@map("period_template_rules")
+}
+
+model EvaluationAssignment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  periodId          String        @map("period_id") @db.Uuid
+  employeeId        String        @map("employee_id") @db.Uuid
+  evaluatorUserId   String        @map("evaluator_user_id") @db.Uuid
+  evaluatorType     EvaluatorType @default(PRIMARY) @map("evaluator_type")
+  templateVersionId String        @map("template_version_id") @db.Uuid
+  approverUserId    String?       @map("approver_user_id") @db.Uuid
+  assignedAt        DateTime      @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  dueDate           DateTime      @map("due_date") @db.Date
+  isCancelled       Boolean       @default(false) @map("is_cancelled")
+  cancelReason      String?       @map("cancel_reason")
+  version           Int           @default(1)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdById       String?       @map("created_by") @db.Uuid
+  updatedById       String?       @map("updated_by") @db.Uuid
+
+  period          EvaluationPeriod @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  employee        Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  evaluator       User             @relation("AssignmentEvaluator", fields: [evaluatorUserId], references: [id], onDelete: Restrict)
+  approver        User?            @relation("AssignmentApprover", fields: [approverUserId], references: [id], onDelete: Restrict)
+  templateVersion TemplateVersion  @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  evaluation      Evaluation?
+
+  @@index([periodId])
+  @@index([employeeId])
+  @@index([evaluatorUserId])
+  @@index([approverUserId])
+  @@map("evaluation_assignments")
+}
+
+// ───────────────────── Evaluations ─────────────────────
+
+model Evaluation {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  assignmentId String           @unique @map("assignment_id") @db.Uuid
+  status       EvaluationStatus @default(PENDING)
+  version      Int              @default(1)
+
+  // Snapshot at assignment/submit time — history never reads current master data
+  employeeCode      String  @map("employee_code")
+  employeeName      String  @map("employee_name")
+  departmentId      String  @map("department_id") @db.Uuid
+  departmentName    String  @map("department_name")
+  positionId        String  @map("position_id") @db.Uuid
+  positionName      String  @map("position_name")
+  evaluatorName     String  @map("evaluator_name")
+  approverName      String? @map("approver_name")
+  templateName      String  @map("template_name")
+  templateVersionNo Int     @map("template_version_no")
+
+  strengths          String?
+  improvements       String?
+  developmentPlan    String? @map("development_plan")
+  additionalComments String? @map("additional_comments")
+
+  finalScoreRaw         Decimal?  @map("final_score_raw") @db.Decimal(14, 10)
+  finalScore            Decimal?  @map("final_score") @db.Decimal(7, 4)
+  gradeCode             String?   @map("grade_code")
+  gradeLabel            String?   @map("grade_label")
+  gradingScaleVersionId String?   @map("grading_scale_version_id") @db.Uuid
+  scoreBreakdown        Json?     @map("score_breakdown")
+  calculatedAt          DateTime? @map("calculated_at") @db.Timestamptz(3)
+
+  startedAt    DateTime? @map("started_at") @db.Timestamptz(3)
+  lastSavedAt  DateTime? @map("last_saved_at") @db.Timestamptz(3)
+  submittedAt  DateTime? @map("submitted_at") @db.Timestamptz(3)
+  submitCount  Int       @default(0) @map("submit_count")
+  approvedById String?   @map("approved_by") @db.Uuid
+  approvedAt   DateTime? @map("approved_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignment          EvaluationAssignment      @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  gradingScaleVersion GradingScaleVersion?      @relation(fields: [gradingScaleVersionId], references: [id], onDelete: Restrict)
+  approvedBy          User?                     @relation("EvaluationApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  answers             EvaluationAnswer[]
+  sectionScores       EvaluationSectionScore[]
+  revisions           EvaluationRevision[]
+  reviews             EvaluationReview[]
+  statusHistory       EvaluationStatusHistory[]
+
+  @@index([status])
+  @@index([departmentId])
+  @@index([positionId])
+  @@map("evaluations")
+}
+
+model EvaluationAnswer {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  evaluationId       String   @map("evaluation_id") @db.Uuid
+  templateQuestionId String   @map("template_question_id") @db.Uuid
+  optionId           String?  @map("option_id") @db.Uuid
+  numericValue       Decimal? @map("numeric_value") @db.Decimal(14, 4)
+  booleanValue       Boolean? @map("boolean_value")
+  textValue          String?  @map("text_value")
+  isNa               Boolean  @default(false) @map("is_na")
+  naReason           String?  @map("na_reason")
+  comment            String?
+  normalizedScore    Decimal? @map("normalized_score") @db.Decimal(9, 4)
+  effectiveWeight    Decimal? @map("effective_weight") @db.Decimal(9, 4)
+  weightedScore      Decimal? @map("weighted_score") @db.Decimal(9, 4)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  evaluation       Evaluation              @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  templateQuestion TemplateQuestion        @relation(fields: [templateQuestionId], references: [id], onDelete: Restrict)
+  option           TemplateQuestionOption? @relation(fields: [optionId], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, templateQuestionId])
+  @@index([templateQuestionId])
+  @@map("evaluation_answers")
+}
+
+model EvaluationSectionScore {
+  evaluationId      String   @map("evaluation_id") @db.Uuid
+  templateSectionId String   @map("template_section_id") @db.Uuid
+  rawScore          Decimal? @map("raw_score") @db.Decimal(9, 4)
+  sectionWeight     Decimal  @map("section_weight") @db.Decimal(9, 4)
+  effectiveWeight   Decimal  @map("effective_weight") @db.Decimal(9, 4)
+  weightedScore     Decimal  @map("weighted_score") @db.Decimal(9, 4)
+
+  evaluation      Evaluation      @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  templateSection TemplateSection @relation(fields: [templateSectionId], references: [id], onDelete: Restrict)
+
+  @@id([evaluationId, templateSectionId])
+  @@index([templateSectionId])
+  @@map("evaluation_section_scores")
+}
+
+model EvaluationRevision {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  evaluationId String          @map("evaluation_id") @db.Uuid
+  revisionNo   Int             @map("revision_no")
+  trigger      RevisionTrigger
+  snapshot     Json
+  createdById  String          @map("created_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  createdBy  User       @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([evaluationId, revisionNo])
+  @@map("evaluation_revisions")
+}
+
+model EvaluationReview {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  evaluationId String       @map("evaluation_id") @db.Uuid
+  action       ReviewAction
+  reason       String?
+  actorUserId  String       @map("actor_user_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  actor      User       @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([evaluationId, createdAt])
+  @@map("evaluation_reviews")
+}
+
+model EvaluationStatusHistory {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  evaluationId String            @map("evaluation_id") @db.Uuid
+  fromStatus   EvaluationStatus? @map("from_status")
+  toStatus     EvaluationStatus  @map("to_status")
+  actorUserId  String            @map("actor_user_id") @db.Uuid
+  reason       String?
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  actor      User       @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([evaluationId, createdAt])
+  @@map("evaluation_status_history")
+}
+
+// ───────────────────── System ─────────────────────
+
+model AuditLog {
+  id            BigInt   @id @default(autoincrement())
+  userId        String?  @map("user_id") @db.Uuid
+  action        String
+  module        String
+  recordId      String?  @map("record_id")
+  previousValue Json?    @map("previous_value")
+  newValue      Json?    @map("new_value")
+  reason        String?
+  ip            String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([module, recordId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key         String   @id
+  value       Json
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?  @map("updated_by") @db.Uuid
+
+  @@map("system_settings")
+}
