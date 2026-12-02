@@ -120,6 +120,13 @@ describe('settings administration', () => {
         .toBuffer(),
     );
     expect((await upload(png)).status).toBe(204);
+    const logoAudit = await db.auditLog.findFirstOrThrow({
+      where: { action: 'SETTINGS_LOGO_UPDATE', userId: admin.userId },
+      orderBy: { id: 'desc' },
+    });
+    expect(logoAudit.newValue).toMatchObject({
+      path: expect.stringMatching(/^branding\/.+\.webp$/),
+    });
     const got = await logoRoute.GET(new Request(`${APP}/x`), none);
     expect(got.status).toBe(200);
     expect(got.headers.get('content-type')).toBe('image/webp');

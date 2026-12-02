@@ -16,7 +16,9 @@ export default async function SettingsPage() {
         </p>
       </div>
       <SettingsForm
-        key={JSON.stringify(view.versions)}
+        // remount after a save to pick up new versions — but not for a logo change, which would
+        // throw away unsaved edits in the rest of the form
+        key={JSON.stringify({ ...view.versions, 'company.logoPath': undefined })}
         view={view}
         canEdit={can(ctx, 'settings.edit')}
       />

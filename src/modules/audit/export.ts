@@ -30,6 +30,32 @@ const COLUMNS: ReportColumn[] = [
   { key: 'newValue', header: 'ค่าใหม่', type: 'text' },
 ];
 
+const FILTER_LABEL: Record<string, string> = {
+  from: 'ตั้งแต่วันที่',
+  to: 'ถึงวันที่',
+  userId: 'ผู้ใช้',
+  module: 'Module',
+  action: 'Action',
+  recordId: 'Record ID',
+};
+
+/** The filters in words for the conditions sheet — a user is shown by name, not by id. */
+async function describeAuditFilters(db: DbClient, filters: Record<string, string | undefined>) {
+  const user = filters.userId
+    ? await db.user.findUnique({
+        where: { id: filters.userId },
+        select: { displayName: true, username: true },
+      })
+    : null;
+  return Object.entries(filters)
+    .filter(([, v]) => v)
+    .map(([k, v]) => ({
+      label: FILTER_LABEL[k] ?? k,
+      value:
+        k === 'userId' ? (user ? `${user.displayName} (${user.username})` : 'ไม่พบผู้ใช้') : String(v),
+    }));
+}
+
 /** Filtered audit rows as xlsx; the export itself is audited (Requirements §8). */
 export async function exportAuditLogs(
   db: DbClient,
@@ -74,9 +100,7 @@ export async function exportAuditLogs(
     },
     {
       title: 'Audit Log',
-      filters: Object.entries(filters)
-        .filter(([, v]) => v)
-        .map(([label, value]) => ({ label, value: String(value) })),
+      filters: await describeAuditFilters(db, filters),
       generatedAt: now,
       generatedBy: ctx.displayName,
       precision: 2,

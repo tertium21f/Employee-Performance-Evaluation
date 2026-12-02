@@ -60,7 +60,7 @@ function Pick(props: {
 }
 
 function Detail({ item }: { item: AuditItem }) {
-  const changes = diffValues(item.previousValue, item.newValue);
+  const { changes, truncated } = diffValues(item.previousValue, item.newValue);
   return (
     <div className="grid gap-4 px-4 pb-6 text-sm">
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">
@@ -79,6 +79,11 @@ function Detail({ item }: { item: AuditItem }) {
       </dl>
       <section className="grid gap-2">
         <h3 className="font-medium">สิ่งที่เปลี่ยน</h3>
+        {truncated > 0 && (
+          <p className="text-xs text-muted-foreground">
+            แสดง {changes.length} จาก {truncated} รายการ — ดูค่าเต็มใน JSON ด้านล่าง
+          </p>
+        )}
         {changes.length === 0 ? (
           <p className="text-muted-foreground">ไม่มีค่าที่เปลี่ยน</p>
         ) : (

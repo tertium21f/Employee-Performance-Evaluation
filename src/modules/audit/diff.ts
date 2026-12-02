@@ -16,6 +16,11 @@ function walk(before: unknown, after: unknown, path: string, out: ValueChange[])
   if (isContainer(before) || isContainer(after)) {
     const b = isContainer(before) ? before : undefined;
     const a = isContainer(after) ? after : undefined;
+    // an array replaced by an object (or the reverse) is one change, not a walk of mismatched keys
+    if (b && a && Array.isArray(b) !== Array.isArray(a)) {
+      out.push({ path, before, after });
+      return;
+    }
     // a container replaced by a scalar (or the reverse): report the scalar side as is
     if (
       (before !== undefined && before !== null && !b) ||
@@ -49,8 +54,18 @@ function walk(before: unknown, after: unknown, path: string, out: ValueChange[])
   if (norm(before) !== norm(after)) out.push({ path, before: norm(before), after: norm(after) });
 }
 
-export function diffValues(before: unknown, after: unknown): ValueChange[] {
+/**
+ * Changed leaves, at most `limit` of them (a large create event would otherwise list thousands);
+ * `truncated` is the full count when the list was cut, else 0.
+ */
+export function diffValues(
+  before: unknown,
+  after: unknown,
+  limit = 200,
+): { changes: ValueChange[]; truncated: number } {
   const out: ValueChange[] = [];
   walk(before, after, '', out);
-  return out;
+  return out.length > limit
+    ? { changes: out.slice(0, limit), truncated: out.length }
+    : { changes: out, truncated: 0 };
 }

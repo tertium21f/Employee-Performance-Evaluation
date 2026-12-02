@@ -138,6 +138,8 @@ async function setLogoPath(db: DbClient, ctx: AuthContext, path: string | null, 
       action,
       module: 'settings',
       recordId: 'company.logoPath',
+      previousValue: { path: previous },
+      newValue: { path },
     });
   });
   await removeUpload(previous);

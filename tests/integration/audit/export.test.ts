@@ -76,6 +76,19 @@ describe('audit export', () => {
     });
   });
 
+  it('names the filtered user in the conditions sheet, not their id (M12)', async () => {
+    getSessionUser.mockResolvedValue(admin);
+    const res = await route.GET(
+      new Request(`${APP}/api/v1/audit-logs/export.xlsx?module=${mod}&userId=${admin.userId}`),
+      none,
+    );
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await res.arrayBuffer()) as ArrayBuffer);
+    const info = wb.getWorksheet('เงื่อนไข')!.getSheetValues().flat().map(String).join(' ');
+    expect(info).toContain('Actor');
+    expect(info).not.toContain(admin.userId);
+  });
+
   it('refuses users without audit.export, and exports over the limit (Review Focus 5)', async () => {
     getSessionUser.mockResolvedValue(ctxFor(['audit.view']));
     expect((await route.GET(new Request(`${APP}/x`), none)).status).toBe(403);
