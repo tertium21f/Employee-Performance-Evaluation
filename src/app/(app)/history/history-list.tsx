@@ -51,6 +51,10 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">{all}</SelectItem>
+        {value && !options.some((o) => o.value === value) && (
+          // a value from the URL that is not among the viewer's choices: show it so it can be cleared
+          <SelectItem value={value}>(ไม่อยู่ในสิทธิ์ของคุณ)</SelectItem>
+        )}
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
             {o.label}

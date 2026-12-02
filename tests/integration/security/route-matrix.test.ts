@@ -47,14 +47,24 @@ describe('API authorization matrix (Requirements §10)', () => {
     expect(failures).toEqual([]);
   }, 120_000);
 
+  it('catches a route that forgot its permission even when its scope check answers 404 (final review I1)', async () => {
+    const fixture = discoverRoutes(resolve('tests/integration/security/fixtures/api')).find(
+      (r) => r.path === '/api/scoped/[id]',
+    );
+    const mod = (await import(fixture!.file)) as Record<string, unknown>;
+    const failures = await checkRoute(fixture!, mod, (u) => (current = u), users);
+    expect(failures.map((f) => f.expected)).toEqual(['403 without permission']);
+  });
+
   it('catches a route that forgot withAuth (Review Focus 2)', async () => {
-    const [fixture] = discoverRoutes(resolve('tests/integration/security/fixtures/api'));
-    expect(fixture!.path).toBe('/api/unguarded');
+    const fixture = discoverRoutes(resolve('tests/integration/security/fixtures/api')).find(
+      (r) => r.path === '/api/unguarded',
+    );
     const mod = (await import(fixture!.file)) as Record<string, unknown>;
     const failures = await checkRoute(fixture!, mod, (u) => (current = u), users);
     expect(failures.map((f) => f.expected)).toEqual([
       '401 without a session',
-      '403/404 without permission',
+      '403 without permission',
     ]);
   });
 });
