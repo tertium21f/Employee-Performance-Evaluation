@@ -13,7 +13,16 @@ describe.skipIf(process.env.SKIP_AUDIT === '1')('dependency audit', () => {
     } catch (e) {
       out = (e as { stdout?: string }).stdout ?? ''; // pnpm audit exits non-zero when it finds anything
     }
-    const v = JSON.parse(out).metadata.vulnerabilities;
+    let v: { high: number; critical: number };
+    try {
+      v = JSON.parse(out).metadata.vulnerabilities;
+    } catch {
+      // usually no network to the registry: say so instead of failing with a bare JSON error
+      throw new Error(
+        `pnpm audit gave no usable report (offline? set SKIP_AUDIT=1 to skip). Output: ${out.slice(0, 300) || '(empty)'}`,
+      );
+    }
+    if (!v) throw new Error(`pnpm audit report has no vulnerability counts: ${out.slice(0, 300)}`);
     expect({ high: v.high, critical: v.critical }).toEqual({ high: 0, critical: 0 });
   }, 90_000);
 });
