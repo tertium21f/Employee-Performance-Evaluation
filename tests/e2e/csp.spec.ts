@@ -37,6 +37,15 @@ test('the login page carries a nonce-based CSP that changes per request', async 
   );
 });
 
+test('API file downloads carry the deny-all CSP too', async ({ page }) => {
+  await loginAndWait(page, E2E_ADMIN.username, E2E_ADMIN.password);
+  const xlsx = await page.request.get('/api/v1/reports/employee/export.xlsx');
+  expect(xlsx.status()).toBe(200);
+  expect(xlsx.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+});
+
 test('main pages render and work without CSP violations (Review Focus 1)', async ({ page }) => {
   const violations = await watch(page);
   await loginAndWait(page, E2E_ADMIN.username, E2E_ADMIN.password);
@@ -56,6 +65,8 @@ test('main pages render and work without CSP violations (Review Focus 1)', async
   ]) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();
+    // the in-page list is reset by each navigation, so read it before leaving the page
+    expect(await violations(), path).toEqual([]);
   }
   // interactive pieces: a Radix select and a dialog
   await page.goto('/reports/employee');
@@ -65,6 +76,39 @@ test('main pages render and work without CSP violations (Review Focus 1)', async
   await page.goto('/departments');
   await page.getByRole('button', { name: /เพิ่ม/ }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await violations()).toEqual([]);
+  // a toast (sonner injects its own styles)
+  await page.goto('/admin/settings');
+  const name = page.getByLabel('ชื่อบริษัท');
+  const original = await name.inputValue();
+  await name.fill(`${original} (CSP)`);
+  await page.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByText('บันทึกการตั้งค่าแล้ว')).toBeVisible();
+  expect(await violations()).toEqual([]);
+  await page.reload(); // put the name back for the other specs
+  await page.getByLabel('ชื่อบริษัท').fill(original);
+  await page.getByRole('button', { name: 'บันทึก' }).click();
+  await expect(page.getByText('บันทึกการตั้งค่าแล้ว')).toBeVisible();
+  // the Excel download from a report page
+  await page.goto('/reports/employee');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Export Excel' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  expect(await violations()).toEqual([]);
+});
+
+test('the mobile navigation sheet opens without CSP violations', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const violations = await watch(page);
+  await loginAndWait(page, E2E_ADMIN.username, E2E_ADMIN.password);
+  await page.goto('/dashboard');
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('link', { name: 'All Reports' }).first().click();
+  await expect(page).toHaveURL(/\/reports/);
   expect(await violations()).toEqual([]);
 });
 
