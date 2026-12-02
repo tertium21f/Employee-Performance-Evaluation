@@ -16,6 +16,14 @@ test('dashboard ignores bad values and says so', async ({ page }) => {
   await expect(page.locator('h1')).toBeVisible();
 });
 
+test('unknown parameters are dropped silently (only known filters are reported)', async ({
+  page,
+}) => {
+  await page.goto('/dashboard?utm_source=mail&fbclid=x');
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.getByTestId('ignored-filters')).toHaveCount(0);
+});
+
 test('a report keeps valid filters and shows an out-of-scope one so it can be cleared', async ({
   page,
 }) => {

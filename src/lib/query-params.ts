@@ -2,7 +2,8 @@ import type { z } from 'zod';
 
 /**
  * Validates URL search params one key at a time (Review Focus 5): a bad value drops only its own
- * key instead of the whole query, and unknown keys are dropped. Values stay as the strings given.
+ * key instead of the whole query. `dropped` lists only known keys whose value failed (shown to the
+ * user); unknown keys are removed silently. Values stay as the strings given.
  */
 export function keepValid(
   schema: z.ZodObject,
@@ -13,7 +14,8 @@ export function keepValid(
   const dropped: string[] = [];
   for (const [key, value] of Object.entries(raw)) {
     const field = shape[key];
-    if (field && field.safeParse(value).success) query[key] = value;
+    if (!field) continue;
+    if (field.safeParse(value).success) query[key] = value;
     else dropped.push(key);
   }
   return { query, dropped };
