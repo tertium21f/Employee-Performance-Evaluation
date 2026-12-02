@@ -15,7 +15,8 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
   session: { strategy: 'jwt', maxAge: 24 * 3600 },
   useSecureCookies,
-  pages: { signIn: '/login' },
+  // errors go to the app's login page; Auth.js's built-in /api/auth/error page would render unstyled
+  pages: { signIn: '/login', error: '/login' },
   providers: [
     CredentialsProvider({
       name: 'credentials',

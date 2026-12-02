@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { API_CSP } from './src/lib/csp';
 
 const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -20,7 +21,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // pages get a nonce-based CSP from src/proxy.ts; API responses (JSON and files) a deny-all one
+      { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: API_CSP }] },
+    ];
   },
 };
 

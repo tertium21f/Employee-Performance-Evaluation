@@ -1,22 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { API_CSP, newNonce, pageCsp } from '@/lib/csp';
+import { newNonce, pageCsp } from '@/lib/csp';
 
 const SESSION_COOKIES = ['next-auth.session-token', '__Secure-next-auth.session-token'];
 const PUBLIC_PAGES = ['/login'];
 
 /**
- * 1. Content Security Policy with a fresh nonce for every page (D-76); Next reads the nonce from
+ * 1. Content Security Policy with a fresh nonce for every page (D-76) — API routes get theirs from
+ *    next.config.ts; Next reads the nonce from
  *    the request's CSP header and applies it to its own scripts.
  * 2. UX only: send visitors without a session cookie to the login page. It does not validate the
  *    session — every page and API route checks the session and permissions on the server.
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname.startsWith('/api/')) {
-    const response = NextResponse.next();
-    response.headers.set('Content-Security-Policy', API_CSP);
-    return response;
-  }
 
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
@@ -43,8 +39,10 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // everything except Next internals and static files; skip link prefetches (no HTML rendered)
-      source: '/((?!_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)',
+      // pages only: API routes get their CSP from next.config.ts (so request bodies are not buffered
+      // by the proxy and file routes such as *.xlsx are covered); skip Next internals, static files
+      // and link prefetches
+      source: '/((?!api/|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

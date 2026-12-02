@@ -12,6 +12,8 @@ describe('session cookies (Requirements §10: secure cookie configuration, expir
     expect(authOptions.useSecureCookies).toBe(true);
     expect(authOptions.cookies).toBeUndefined(); // no override weakening the defaults
     expect(authOptions.session?.maxAge).toBeLessThanOrEqual(24 * 3600);
+    // Auth.js errors go to the app's own page (its built-in /api/auth/error page is unstyled under the API CSP)
+    expect(authOptions.pages).toMatchObject({ signIn: '/login', error: '/login' });
     // internal module (not in next-auth's exports map): load it by path to read the defaults in use
     const { defaultCookies } = createRequire(import.meta.url)(
       resolve('node_modules/next-auth/core/lib/cookie.js'),
