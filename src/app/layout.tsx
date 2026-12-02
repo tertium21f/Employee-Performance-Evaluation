@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import '@fontsource/ibm-plex-sans-thai/400.css';
 import '@fontsource/ibm-plex-sans-thai/500.css';
 import '@fontsource/ibm-plex-sans-thai/600.css';
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
   description: 'Employee Performance Evaluation System',
 };
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default async function RootLayout({ children }: LayoutProps<'/'>) {
+  // reading the request makes every page render per request, so each gets its own CSP nonce (D-76)
+  await headers();
   return (
     <html lang="th" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-background text-foreground">

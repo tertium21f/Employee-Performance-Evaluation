@@ -1,21 +1,54 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { API_CSP, newNonce, pageCsp } from '@/lib/csp';
 
 const SESSION_COOKIES = ['next-auth.session-token', '__Secure-next-auth.session-token'];
+const PUBLIC_PAGES = ['/login'];
 
 /**
- * UX only: send visitors without a session cookie to the login page. It does not validate the
- * session — every page and API route checks the session and permissions on the server.
+ * 1. Content Security Policy with a fresh nonce for every page (D-76); Next reads the nonce from
+ *    the request's CSP header and applies it to its own scripts.
+ * 2. UX only: send visitors without a session cookie to the login page. It does not validate the
+ *    session — every page and API route checks the session and permissions on the server.
  */
 export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith('/api/')) {
+    const response = NextResponse.next();
+    response.headers.set('Content-Security-Policy', API_CSP);
+    return response;
+  }
+
+  const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
-  if (hasSession) return NextResponse.next();
-  const url = request.nextUrl.clone();
-  url.pathname = '/login';
-  url.search = `?callbackUrl=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`;
-  return NextResponse.redirect(url);
+  if (!isPublic && !hasSession) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/login';
+    url.search = `?callbackUrl=${encodeURIComponent(pathname + request.nextUrl.search)}`;
+    return NextResponse.redirect(url);
+  }
+
+  const nonce = newNonce();
+  const csp = pageCsp(nonce, {
+    dev: process.env.NODE_ENV === 'development',
+    https: (process.env.APP_URL ?? '').startsWith('https://'),
+  });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+  return response;
 }
 
 export const config = {
-  // everything except the login page, API routes, Next internals and static files
-  matcher: ['/((?!login|api|_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)'],
+  matcher: [
+    {
+      // everything except Next internals and static files; skip link prefetches (no HTML rendered)
+      source: '/((?!_next/static|_next/image|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)',
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
+  ],
 };
