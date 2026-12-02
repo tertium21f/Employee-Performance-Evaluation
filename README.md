@@ -36,6 +36,10 @@
 - เปลี่ยน Timezone/รูปแบบวันที่จากหน้าตั้งค่า (D-68)
 - ฟีเจอร์ลบ/ปิดบังตัวตนข้อมูลส่วนบุคคลอัตโนมัติ (D-79 — ตอนนี้เป็นขั้นตอนในเอกสาร)
 
+## ลองบนเครื่องตัวเอง (Windows / Mac)
+
+ติดตั้ง Docker Desktop แล้วรัน `bash scripts/local-trial.sh` — ได้ระบบครบพร้อมข้อมูลตัวอย่างที่ https://localhost:8443 — ทีละขั้น: [docs/local-trial.md](docs/local-trial.md)
+
 ## Prerequisites
 
 - Node.js 22 (`.nvmrc`), pnpm 10
