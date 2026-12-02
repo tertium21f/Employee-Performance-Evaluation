@@ -19,7 +19,8 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
     <html lang="th" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-background text-foreground">
         {children}
-        <Toaster richColors position="top-right" />
+        {/* top-centre: clear of the page-header action buttons on the right (M12 minor) */}
+        <Toaster richColors position="top-center" />
       </body>
     </html>
   );

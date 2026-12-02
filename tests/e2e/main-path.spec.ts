@@ -153,9 +153,16 @@ test('3. admin builds and publishes a template', async ({ page }) => {
   // the builder is busy until the save settles; Publish is disabled until then
   await expect(page.getByRole('button', { name: 'บันทึก', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeEnabled();
-  // the "saved" toast sits over the top-right buttons and takes mouse clicks: use the keyboard
-  await page.getByRole('button', { name: 'Publish' }).focus();
-  await page.keyboard.press('Enter');
+  // the "saved" toast must not cover the header buttons: whatever is at Publish's centre is Publish
+  await expect(page.locator('[data-sonner-toast]').first()).toBeVisible();
+  const publish = page.getByRole('button', { name: 'Publish' });
+  const box = (await publish.boundingBox())!;
+  const onTop = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? '',
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  expect(onTop).toContain('Publish');
+  await publish.click({ timeout: 3_000 });
   // publishing answers 204, then the builder navigates back to the template page
   await expect(page).toHaveURL(/\/templates\/[0-9a-f-]{36}$/, { timeout: 15_000 });
   await expect(page.getByRole('row', { name: /v1/ })).toContainText('เผยแพร่แล้ว');
