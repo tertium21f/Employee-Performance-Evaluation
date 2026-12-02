@@ -3,6 +3,8 @@
 ระบบติดตั้งบน Linux Server ภายในบริษัทด้วย Docker Compose: `db` (PostgreSQL 16), `app` (Next.js), `caddy` (HTTPS) และ `backup` (สำรองข้อมูลทุกวัน)
 ผู้ใช้เข้าผ่าน Caddy ทาง HTTPS เท่านั้น — ฐานข้อมูลและแอปไม่เปิดพอร์ตออกนอกเครื่อง
 
+> มีแค่ Windows Server? ดู [deployment-windows-server.md](deployment-windows-server.md) — คู่มือทีละขั้นสำหรับผู้ไม่เคยติดตั้ง (Ubuntu บน Hyper-V, PostgreSQL มากับระบบ) · ใช้ Mac ในออฟฟิศเฉพาะช่วงประเมิน? ดู [mac-office.md](mac-office.md)
+
 > ห้ามรัน `docker compose down -v` บนเครื่อง production: `-v` ลบ volume ของฐานข้อมูลและรูปภาพทั้งหมด
 
 ## 1. สิ่งที่ต้องมี

@@ -1,0 +1,4 @@
+# LF everywhere: shell scripts run inside Linux containers, and Git for Windows would otherwise
+# check them out with CRLF (breaks backup.sh, entrypoint.sh, local-trial.sh in Git Bash)
+* text=auto eol=lf
+*.ps1 text eol=crlf

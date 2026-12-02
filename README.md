@@ -20,7 +20,7 @@
 - **Evaluation History (M9):** ผลย้อนหลังจาก Snapshot (แผนก/ตำแหน่ง/ผู้ประเมิน/Template ณ วันที่ประเมิน)
 - **Dashboard (M10):** จำนวนตามสถานะ, Completion Rate, คะแนนเฉลี่ย/รายแผนก, Grade Distribution, ความคืบหน้ารายแผนก/รายผู้ประเมิน, รายการเลยกำหนด — ตามสิทธิ์ของผู้ใช้
 - **Administration (M11):** Audit Log (กรอง/รายละเอียดค่าเดิม-ค่าใหม่/Export), System Settings, Grading Scale แบบมีเวอร์ชัน
-- **Deployment (M11):** Docker Compose (db, app, Caddy HTTPS, backup ทุกวัน 02:00) + สคริปต์ Restore ที่ซ้อมได้ — [คู่มือติดตั้ง](docs/deployment.md) · [Backup/Restore](docs/backup-restore.md) · [คู่มือผู้ใช้](docs/user-guide.md)
+- **Deployment (M11):** Docker Compose (db, app, Caddy HTTPS, backup ทุกวัน 02:00) + สคริปต์ Restore ที่ซ้อมได้ — [คู่มือติดตั้ง](docs/deployment.md) ([Windows Server ทีละขั้น](docs/deployment-windows-server.md)) · [Backup/Restore](docs/backup-restore.md) · [คู่มือผู้ใช้](docs/user-guide.md)
 - **Reports (M10):** 8 รายงาน (Employee, Department, Completion, Grade, Evaluator Score, Trend, Section, Outstanding) กรอง/เรียง/แบ่งหน้า และ Export Excel (บันทึก Audit)
 
 > ระบบที่ติดตั้งก่อน M9: เพิ่มสิทธิ์ `evaluation.reopen` ให้ Role "Admin / HR" ที่หน้า Roles (seed ไม่แก้ Role ที่มีอยู่แล้ว — D-57)
@@ -35,6 +35,12 @@
 - หน้า Review โหลดเอกสารสองครั้ง (ประสิทธิภาพเล็กน้อย); component กลางบางตัวยังอยู่ในโฟลเดอร์ของหน้า
 - เปลี่ยน Timezone/รูปแบบวันที่จากหน้าตั้งค่า (D-68)
 - ฟีเจอร์ลบ/ปิดบังตัวตนข้อมูลส่วนบุคคลอัตโนมัติ (D-79 — ตอนนี้เป็นขั้นตอนในเอกสาร)
+
+## ลองบนเครื่องตัวเอง (Windows / Mac)
+
+ติดตั้ง Docker Desktop แล้วรัน `bash scripts/local-trial.sh` — ได้ระบบครบพร้อมข้อมูลตัวอย่างที่ https://localhost:8443 — ทีละขั้น: [docs/local-trial.md](docs/local-trial.md)
+
+ใช้งานจริงบน Mac ในออฟฟิศ เปิดเฉพาะช่วงประเมิน: `bash scripts/mac-office.sh setup` — [docs/mac-office.md](docs/mac-office.md)
 
 ## Prerequisites
 

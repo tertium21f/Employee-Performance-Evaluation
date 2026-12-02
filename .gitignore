@@ -54,3 +54,10 @@ next-env.d.ts
 # company TLS certificates are never committed
 /deploy/caddy/certs/*
 !/deploy/caddy/certs/.gitkeep
+
+# local trial (scripts/local-trial.sh)
+.local-trial/
+
+# office Mac install (scripts/mac-office.sh)
+.office/
+epe-root-ca.crt
