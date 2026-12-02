@@ -73,7 +73,12 @@ const hideScores = (s: EvaluationScoreResult): EvaluationScoreResult => ({
 export async function previewScore(db: DbClient, ctx: AuthContext, id: string) {
   const e = await loadEvaluation(db, ctx, id);
   const { score, summaryIssues } = await scoreStored(db, e);
-  const visible = canSeeScores(ctx, e.assignment.period, e.assignment.evaluatorUserId);
+  const visible = canSeeScores(
+    ctx,
+    e.assignment.period,
+    e.assignment.evaluatorUserId,
+    e.assignment.approverUserId,
+  );
   return { ...(visible ? score : hideScores(score)), summaryIssues };
 }
 

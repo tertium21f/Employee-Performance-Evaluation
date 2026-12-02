@@ -93,6 +93,7 @@ export async function listHistory(db: DbClient, ctx: AuthContext, raw: unknown) 
           select: {
             employeeId: true,
             evaluatorUserId: true,
+            approverUserId: true,
             period: {
               select: { id: true, name: true, year: true, scoreVisibleToEvaluator: true },
             },
@@ -102,7 +103,12 @@ export async function listHistory(db: DbClient, ctx: AuthContext, raw: unknown) 
     }),
   ]);
   const items = rows.map((r): HistoryItem => {
-    const visible = canSeeScores(ctx, r.assignment.period, r.assignment.evaluatorUserId);
+    const visible = canSeeScores(
+      ctx,
+      r.assignment.period,
+      r.assignment.evaluatorUserId,
+      r.assignment.approverUserId,
+    );
     return {
       id: r.id,
       employeeId: r.assignment.employeeId,

@@ -301,7 +301,12 @@ export async function getEvaluationForm(
 ): Promise<EvaluationForm> {
   const e = await loadEvaluation(db, ctx, id);
   const reason = readOnlyReason(e, ctx);
-  const scoreVisible = canSeeScores(ctx, e.assignment.period, e.assignment.evaluatorUserId);
+  const scoreVisible = canSeeScores(
+    ctx,
+    e.assignment.period,
+    e.assignment.evaluatorUserId,
+    e.assignment.approverUserId,
+  );
   return {
     id: e.id,
     returnReason: await returnReasonOf(db, e),

@@ -112,7 +112,7 @@ export async function loadFacts(
   return rows.map((r): ReportFact => {
     const a = r.assignment;
     const p = a.period;
-    const visible = canSeeScores(ctx, p, a.evaluatorUserId);
+    const visible = canSeeScores(ctx, p, a.evaluatorUserId, a.approverUserId);
     return {
       id: r.id,
       status: r.status,

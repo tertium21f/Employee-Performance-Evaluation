@@ -54,8 +54,8 @@ const TO_REVIEW: EvaluationStatus[] = ['SUBMITTED', 'UNDER_REVIEW'];
 
 const statusWhere = (f: ReviewQueueFilter): Prisma.EvaluationWhereInput => {
   switch (f) {
-    case 'TODO':
-      return { status: { in: TO_REVIEW } };
+    case 'TODO': // only work that can still be acted on: closed periods are listed under ALL
+      return { status: { in: TO_REVIEW }, assignment: { period: { status: 'OPEN' } } };
     case 'RETURNED': // sent back and not yet resubmitted, including while the evaluator is fixing it
       return {
         OR: [{ status: 'RETURNED' }, { status: 'IN_PROGRESS', submitCount: { gt: 0 } }],
@@ -121,7 +121,7 @@ export async function listReviewQueue(db: DbClient, ctx: AuthContext, raw: unkno
   const items = rows.map((r): ReviewQueueItem => {
     const p = r.assignment.period;
     const due = fromDateOnly(p.approvalDueDate);
-    const visible = canSeeScores(ctx, p, r.assignment.evaluatorUserId);
+    const visible = canSeeScores(ctx, p, r.assignment.evaluatorUserId, ctx.userId);
     return {
       id: r.id,
       employeeCode: r.employeeCode,
@@ -278,7 +278,12 @@ export async function getRevision(
   });
   if (!r) throw new AppError('NOT_FOUND');
   const s = (r.snapshot ?? {}) as StoredSnapshot;
-  const visible = canSeeScores(ctx, e.assignment.period, e.assignment.evaluatorUserId);
+  const visible = canSeeScores(
+    ctx,
+    e.assignment.period,
+    e.assignment.evaluatorUserId,
+    e.assignment.approverUserId,
+  );
   return {
     revisionNo: r.revisionNo,
     trigger: r.trigger,

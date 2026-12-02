@@ -18,13 +18,18 @@ export function evaluationScopeWhere(ctx: AuthContext): Prisma.EvaluationWhereIn
   return mine;
 }
 
-/** Evaluators see scores only when the period allows it (D-05); everyone else who can open the document sees them. */
+/**
+ * Evaluators see scores only when the period allows it (D-05); everyone else who can open the
+ * document sees them — including the document's approver when they are also its evaluator (D-54).
+ */
 export function canSeeScores(
   ctx: AuthContext,
   period: { scoreVisibleToEvaluator: boolean | null },
   evaluatorUserId: string,
+  approverUserId?: string | null,
 ): boolean {
   if (seesAll(ctx) || ctx.userId !== evaluatorUserId) return true;
+  if (approverUserId && ctx.userId === approverUserId) return true;
   return period.scoreVisibleToEvaluator === true;
 }
 
