@@ -91,7 +91,7 @@ Integration tests ต้องมี `DATABASE_URL_TEST` ที่ชื่อ d
 
 ## Docker (internal server)
 
-`docker compose up -d --build` — services `db` (ไม่เปิด port ออกนอก compose network) และ `app` (bind `127.0.0.1:3000`; Caddy HTTPS + backup จะเพิ่มใน M11) — app รัน `prisma migrate deploy` ทุกครั้งที่ start
+`docker compose up -d --build` — services `db` และ `app` (ไม่เปิด port ออกนอก compose network), `caddy` (HTTPS 80/443 เข้า LAN) และ `backup` (pg_dump + uploads ทุกวัน 02:00 ลง NAS) — app รัน `prisma migrate deploy` ทุกครั้งที่ start และได้รับเฉพาะ env ที่ใช้ (D-78); หน้าเว็บมี CSP แบบ nonce จาก `src/proxy.ts` (D-76) — รายละเอียด: [deployment.md](deployment.md), [backup-restore.md](backup-restore.md), [security.md](security.md)
 
 ## Authentication & authorization flow (M2)
 

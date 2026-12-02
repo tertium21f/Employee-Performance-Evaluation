@@ -1,2 +1,2 @@
-# Company certificate: mount the files and set TLS_CERT_FILE / TLS_KEY_FILE in .env.
+# Company certificate (TLS_MODE=files): put cert.pem (with intermediates) and key.pem in TLS_CERT_DIR.
 tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem

@@ -14,7 +14,7 @@
 - **Evaluation:** แบบประเมินของฉัน, ฟอร์มประเมิน (Mobile-first, Auto Save, ตรวจก่อนส่ง, ส่ง → คะแนน/เกรดคิดที่ Backend + Revision)
 - **Admin:** ผู้ใช้, Roles & Permissions, Data Scope, Audit Log (append-only)
 
-## Phase 2 (กำลังพัฒนา)
+## Phase 2 (พร้อมใช้งาน)
 
 - **Review & Approval (M9):** คิวตรวจของผู้อนุมัติ, เปิดเอกสาร → "กำลังตรวจ" อัตโนมัติ, อนุมัติ (ล็อกผล) / ส่งกลับพร้อมเหตุผล, HR Reopen พร้อมเหตุผล, ไทม์ไลน์ + Revision ทุกครั้งที่ส่ง/ส่งกลับ/Reopen
 - **Evaluation History (M9):** ผลย้อนหลังจาก Snapshot (แผนก/ตำแหน่ง/ผู้ประเมิน/Template ณ วันที่ประเมิน)
@@ -27,7 +27,15 @@
 
 บัญชีตัวอย่าง (`db:seed:demo`, รหัสผ่าน `Demo@12345`): `hr.demo` (HR), `sup.warehouse` (หัวหน้าคลัง), `approver.demo` (ผู้อนุมัติ) — รอบตัวอย่าง `DEMO-2026` เป็นร่าง: นำ DEMO-002 ออก (หัวหน้าของเขาไม่มีสิทธิ์ประเมิน) แล้วเปิดรอบที่แท็บ "ตรวจความพร้อม"
 
-Phase 2 (ถัดไป): M12 — E2E ครบทุกเส้นทาง, Security review, Hardening
+- **Security & hardening (M12):** CSP แบบ nonce, เทสต์สิทธิ์ทุก API อัตโนมัติ, `pnpm audit` ไม่มี high/critical, container แอปได้เฉพาะค่าที่ใช้, E2E เส้นทางหลัก 10 ขั้น — [security.md](docs/security.md) · [privacy.md](docs/privacy.md)
+
+### เลื่อนไป Phase 3 (ไม่กระทบความปลอดภัย)
+
+- Timeline/รายการ Revision แสดงชื่อปัจจุบันของผู้ทำ (ไม่ใช่ชื่อ ณ เวลานั้น)
+- หน้า Review โหลดเอกสารสองครั้ง (ประสิทธิภาพเล็กน้อย); component กลางบางตัวยังอยู่ในโฟลเดอร์ของหน้า
+- เปลี่ยน Timezone/รูปแบบวันที่จากหน้าตั้งค่า (D-68)
+- toast มุมขวาบนบังปุ่มด้านบน (เช่น Publish ใน Template Builder) ชั่วครู่หลังบันทึก
+- ฟีเจอร์ลบ/ปิดบังตัวตนข้อมูลส่วนบุคคลอัตโนมัติ (D-79 — ตอนนี้เป็นขั้นตอนในเอกสาร)
 
 ## Prerequisites
 
@@ -59,4 +67,4 @@ pnpm dev
 
 ## Deployment
 
-ดู `docker-compose.yml` และ [`docs/architecture.md`](docs/architecture.md#docker-internal-server) — คู่มือ production ฉบับเต็ม, HTTPS และ Backup/Restore จะเพิ่มใน M11
+ดู [คู่มือติดตั้ง](docs/deployment.md), [Backup/Restore](docs/backup-restore.md) และ [ความปลอดภัย](docs/security.md) — ทดสอบ stack ทั้งชุดด้วย `bash scripts/smoke-stack.sh`

@@ -43,7 +43,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-ทุก service ต้องเป็น `healthy` แล้วสร้างข้อมูลตั้งต้น (สิทธิ์, Role, เกณฑ์เกรด, ค่าระบบ, Super Admin) — รันครั้งเดียว:
+`db`, `app` และ `backup` ต้องเป็น `healthy` (`caddy` ไม่มี health check จึงแสดงเป็น `Up`) แล้วสร้างข้อมูลตั้งต้น (สิทธิ์, Role, เกณฑ์เกรด, ค่าระบบ, Super Admin) — รันครั้งเดียว:
 
 ```bash
 docker compose exec -e INITIAL_ADMIN_USERNAME=admin -e INITIAL_ADMIN_PASSWORD='<รหัสผ่านเริ่มต้นอย่างน้อย 10 ตัว>' app node_modules/.bin/tsx prisma/seed-base.ts
@@ -73,8 +73,10 @@ docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./epe-root-ca
 **`TLS_MODE=files`:** วางใบรับรองของบริษัทเป็น `cert.pem` (รวม intermediate) และ `key.pem` ในโฟลเดอร์ `TLS_CERT_DIR` (ค่าเริ่มต้น `./deploy/caddy/certs`, ไม่ถูก commit) แล้ว:
 
 ```bash
-docker compose up -d caddy
+docker compose restart caddy
 ```
+
+ใช้คำสั่งเดียวกันทุกครั้งที่ **ต่ออายุใบรับรอง** (วางไฟล์ใหม่ทับแล้ว restart — `up -d` เฉย ๆ ไม่โหลดไฟล์ใหม่)
 
 Caddy ใส่ `Strict-Transport-Security` และส่งต่อ HTTP → HTTPS ให้อัตโนมัติ
 

@@ -32,10 +32,10 @@ sudo touch /mnt/backup/epe/.epe-backup-target
 docker compose exec backup sh -c '. /etc/backup.env && /usr/local/bin/backup.sh'
 ```
 
-ต้องเห็น `backup ok: epe-db-….dump` และ `backup ok: epe-uploads-….tar.gz` ตรวจ checksum บนเครื่อง host:
+ต้องเห็น `backup ok: epe-db-….dump` และ `backup ok: epe-uploads-….tar.gz` ตรวจ checksum บนเครื่อง host (ไฟล์เป็นของ root สิทธิ์ 600 จึงต้องใช้ `sudo`):
 
 ```bash
-cd /mnt/backup/epe && sha256sum -c epe-db-20261201-020000.dump.sha256
+cd /mnt/backup/epe && sudo sha256sum -c epe-db-20261201-020000.dump.sha256
 ```
 
 ## 4. Restore
